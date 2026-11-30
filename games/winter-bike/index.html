@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Зимняя велогонка — Игры Кирилла</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101e29; color: #f3faff; font: 1rem system-ui, sans-serif; }
+  main { max-width: 1050px; margin: auto; padding: 1rem; }
+  header, .score, .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; }
+  h1 { margin: .5rem 0; font-size: clamp(1.65rem, 5vw, 2.75rem); }
+  a { color: #c2edff; padding: .5rem 0; }
+  .score { margin: .5rem 0; }
+  .scene { position: relative; border: 1px solid #597687; border-radius: .8rem; overflow: hidden; }
+  canvas { display: block; width: 100%; height: auto; }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #10243191; text-align: center; }
+  .overlay[hidden] { display: none; }
+  .panel { max-width: 90%; padding: clamp(.5rem, 2vw, 1.4rem); border-radius: .75rem; background: #132938; }
+  h2, .panel p { margin: 0 0 .55rem; }
+  button { font: inherit; font-weight: 700; background: #d9f3ff; color: #102431; border: 0; border-radius: .5rem; padding: .55rem .85rem; cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 3px solid #ffcd52; outline-offset: 3px; }
+  .controls { justify-content: center; margin-top: .8rem; text-align: center; }
+  .touch { display: flex; justify-content: center; gap: .45rem; margin-top: .7rem; }
+  .touch button { touch-action: none; }
+  @media (hover: hover) and (pointer: fine) { .touch { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Зимняя велогонка</h1><a href="../../index.html">← В главное меню</a></header>
+  <div class="score"><span id="coins"></span><span id="progress"></span></div>
+  <div class="scene">
+    <canvas width="960" height="480" aria-label="Заснеженная велосипедная трасса"></canvas>
+    <div class="overlay" id="overlay">
+      <div class="panel">
+        <h2 id="status">Готов к старту?</h2>
+        <p id="result">Собирай монетки и доберись до финиша.</p>
+        <button id="start">Играть</button>
+      </div>
+    </div>
+  </div>
+  <div class="controls">
+    <span>W / ↑ — газ</span><span>S / ↓ — тормоз</span>
+    <span>A / ← — вращение назад</span><span>D / → — вращение вперёд</span>
+  </div>
+  <div class="touch" aria-label="Сенсорное управление">
+    <button data-key="KeyA" aria-label="Вращение назад">←</button>
+    <button data-key="KeyD" aria-label="Вращение вперёд">→</button>
+    <button data-key="KeyS">Тормоз</button>
+    <button data-key="KeyW">Газ</button>
+  </div>
+</main>
+<script>
+'use strict';
+
+const canvas = document.querySelector('canvas');
+const ctx = canvas.getContext('2d');
+const overlay = document.querySelector('#overlay');
+const start = document.querySelector('#start');
+const status = document.querySelector('#status');
+const result = document.querySelector('#result');
+const coinLabel = document.querySelector('#coins');
+const progress = document.querySelector('#progress');
+const { width, height } = canvas;
+
+const finish = 5900;
+const startX = 100;
+const gravity = 1040;
+const wheelRadius = 13;
+const headRadius = 8;
+const bumps = [
+  [540, 155, 70], [1080, 190, 100], [1760, 175, 75],
+  [2420, 220, 115], [3190, 160, 83], [3820, 205, 111],
+  [4590, 170, 92], [5240, 200, 105]
+];
+const coins = [];
+for (const [center, span] of bumps) {
+  for (let i = -2; i <= 3; i++) {
+    const x = center + i * span / 3;
+    coins.push({ x, y: ground(x) - 49 - 13 * Math.max(i, 0), taken: false });
+  }
+}
+
+function ground(x) {
+  let y = 363;
+  for (const [center, span, rise] of bumps) {
+    const offset = (x - center) / span;
+    if (Math.abs(offset) < 1) y -= rise * (1 + Math.cos(Math.PI * offset)) / 2;
+  }
+  return y;
+}
+
+function slope(x) {
+  return (ground(x + 2) - ground(x - 2)) / 4;
+}
+
+function rotate(x, y, angle) {
+  return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+}
+
+function axleHeight(x, angle) {
+  return Math.min(...[-21, 21].map(offset => {
+    const [dx, dy] = rotate(offset, 0, angle);
+    return ground(x + dx) - wheelRadius - dy;
+  }));
+}
+
+const aliases = {
+  ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD',
+  KeyW: 'KeyW', KeyS: 'KeyS', KeyA: 'KeyA', KeyD: 'KeyD'
+};
+const keys = new Set();
+const touchKeys = new Map();
+const held = code => [...keys].some(key => aliases[key] === code) || [...touchKeys.values()].includes(code);
+let bike;
+let mode = 'ready';
+let collected = 0;
+
+function reset() {
+  bike = { x: startX, y: axleHeight(startX, 0), speed: 0, vy: 0, angle: 0, spin: 0, grounded: true };
+  collected = 0;
+  for (const coin of coins) coin.taken = false;
+  updateScore();
+}
+
+function updateScore() {
+  coinLabel.textContent = 'Монетки: ' + collected + ' / ' + coins.length;
+  progress.textContent = 'Трасса: ' + Math.min(100, Math.floor(100 * (bike.x - startX) / (finish - startX))) + '%';
+}
+
+function end(won) {
+  mode = 'ended';
+  status.textContent = won ? 'Финиш!' : 'Падение!';
+  result.textContent = (won ? '' : 'Голова коснулась земли. ') + 'Монетки: ' + collected + ' / ' + coins.length;
+  start.textContent = 'Заново';
+  overlay.hidden = false;
+  start.focus();
+}
+
+function step(dt) {
+  const { x, y } = bike;
+  const throttle = held('KeyW');
+  const brake = held('KeyS');
+  const turn = Number(held('KeyD')) - Number(held('KeyA'));
+  const acceleration = brake ? -670 : throttle ? 375 : -45;
+  bike.speed = Math.max(0, Math.min(620, bike.speed + acceleration * dt));
+  bike.x += bike.speed * dt;
+  const tangent = Math.atan(slope(bike.x));
+  if (bike.grounded) {
+    const support = axleHeight(bike.x, tangent);
+    const fall = y + bike.vy * dt + gravity * dt * dt / 2;
+    if (bike.speed > 140 && slope(bike.x) > slope(x) && fall < support - 0.015) {
+      bike.grounded = false;
+      bike.y = fall;
+      bike.vy += gravity * dt;
+      bike.spin = 0;
+    } else {
+      bike.angle = tangent;
+      bike.y = support;
+      bike.vy = (bike.y - y) / dt;
+    }
+  } else {
+    bike.spin += turn * 25 * dt;
+    bike.spin *= Math.exp(-(turn ? 1.8 : 5.5) * dt);
+    bike.angle += bike.spin * dt;
+    bike.vy += gravity * dt;
+    bike.y += bike.vy * dt;
+  }
+
+  const [headX, headY] = rotate(6, -45, bike.angle);
+  if (bike.y + headY + headRadius >= ground(bike.x + headX)) {
+    end(false);
+    return;
+  }
+
+  const relativeAngle = bike.angle - tangent;
+  if (!bike.grounded && bike.y >= axleHeight(bike.x, bike.angle) &&
+      bike.vy >= slope(bike.x) * (bike.x - x) / dt && Math.cos(relativeAngle) > 0.5) {
+    bike.grounded = true;
+    bike.angle = tangent;
+    bike.y = axleHeight(bike.x, tangent);
+    bike.vy = slope(bike.x) * bike.speed;
+    bike.spin = 0;
+  }
+
+  for (const coin of coins) {
+    if (!coin.taken && (Math.hypot(coin.x - bike.x, coin.y - (bike.y - 15)) < 37 ||
+        Math.hypot(coin.x - bike.x - headX, coin.y - bike.y - headY) < 19)) {
+      coin.taken = true;
+      collected++;
+    }
+  }
+  updateScore();
+  if (bike.x >= finish) end(true);
+}
+
+function circle(x, y, radius, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function line(points, color, size) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = size;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.stroke();
+}
+
+function tree(x, base, size, color) {
+  ctx.fillStyle = '#385362';
+  ctx.fillRect(x - size * .035, base - size * .4, size * .07, size * .4);
+  for (let i = 0; i < 3; i++) {
+    const tip = base - size + i * size * .19;
+    const half = size * (.16 + i * .04);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, tip);
+    ctx.lineTo(x + half, tip + size * .42);
+    ctx.lineTo(x - half, tip + size * .42);
+    ctx.fill();
+    line([[x - half * .6, tip + size * .26], [x, tip + size * .32], [x + half * .5, tip + size * .30]], '#d6eef2', 2);
+  }
+}
+
+function drawBike() {
+  ctx.save();
+  ctx.translate(bike.x, bike.y);
+  ctx.rotate(bike.angle);
+  for (const x of [-21, 21]) {
+    circle(x, 0, wheelRadius, '#132737');
+    circle(x, 0, wheelRadius - 3, '#c5e5ed');
+    for (let i = 0; i < 4; i++) {
+      const angle = bike.x / wheelRadius + i * Math.PI / 4;
+      const [dx, dy] = rotate(9, 0, angle);
+      line([[x - dx, -dy], [x + dx, dy]], '#668b9c', 1);
+    }
+  }
+  line([[-21, 0], [-10, -16], [2, 0], [-21, 0]], '#dc4c32', 4);
+  line([[-10, -16], [14, -20], [2, 0]], '#dc4c32', 4);
+  line([[21, 0], [12, -23], [18, -26]], '#23384b', 3);
+  line([[-16, -18], [-6, -18]], '#23384b', 3);
+  line([[-8, -21], [4, -12], [-1, -2]], '#1b3049', 6);
+  line([[-8, -22], [2, -37]], '#f5823e', 10);
+  line([[1, -34], [10, -28], [17, -26]], '#f5823e', 5);
+  circle(6, -45, headRadius, '#ffbf83');
+  line([[-1, -46], [2, -51], [11, -51], [14, -46]], '#087581', 4);
+  ctx.restore();
+}
+
+function draw(time) {
+  const camera = Math.max(0, bike.x - 230);
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, '#658da9');
+  sky.addColorStop(1, '#edf7f4');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, height);
+  circle(780, 96, 44, '#ecf8f2');
+
+  for (let layer = 0; layer < 2; layer++) {
+    const spacing = layer ? 80 : 48;
+    const drift = camera * (layer ? .55 : .22);
+    for (let i = Math.floor(drift / spacing) - 1; i <= (drift + width) / spacing + 1; i++) {
+      const x = i * spacing - drift;
+      tree(x, 352 + 8 * Math.cos(i * 1.8), (layer ? 130 : 82) + 24 * Math.sin(i * 7.1),
+        layer ? '#426f77' : '#7ea0ad');
+    }
+  }
+
+  ctx.save();
+  ctx.translate(-camera, 0);
+  const trail = [];
+  for (let x = camera; x <= camera + width + 4; x += 4) trail.push([x, ground(x)]);
+  ctx.fillStyle = '#d0e8ed';
+  ctx.beginPath();
+  ctx.moveTo(camera, height);
+  for (const [x, y] of trail) ctx.lineTo(x, y);
+  ctx.lineTo(camera + width + 4, height);
+  ctx.fill();
+  line(trail, '#f8ffff', 7);
+
+  for (const coin of coins) {
+    if (coin.taken || coin.x < camera - 15 || coin.x > camera + width + 15) continue;
+    circle(coin.x, coin.y, 10, '#a66a18');
+    circle(coin.x, coin.y - 1, 8, '#ffd05b');
+    line([[coin.x, coin.y - 5], [coin.x, coin.y + 3]], '#fff0ad', 2);
+  }
+  line([[finish, ground(finish)], [finish, ground(finish) - 94]], '#253e50', 4);
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 5; col++) {
+      ctx.fillStyle = (row + col) % 2 ? '#294356' : '#fff';
+      ctx.fillRect(finish + col * 9, ground(finish) - 94 + row * 9, 9, 9);
+    }
+  }
+  drawBike();
+  ctx.restore();
+
+  for (let i = 0; i < 42; i++) {
+    const x = ((i * 137 + time * (12 + i % 5)) % width);
+    const y = ((i * 83 + time * (20 + i % 7)) % height);
+    circle(x, y, i % 3 === 0 ? 2 : 1, '#ffffffb0');
+  }
+}
+
+window.addEventListener('keydown', event => {
+  if (!aliases[event.code] || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.target.closest('button, a') && mode !== 'playing') return;
+  event.preventDefault();
+  keys.add(event.code);
+});
+window.addEventListener('keyup', event => keys.delete(event.code));
+window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); });
+for (const button of document.querySelectorAll('[data-key]')) {
+  button.addEventListener('pointerdown', event => {
+    button.setPointerCapture(event.pointerId);
+    touchKeys.set(event.pointerId, button.dataset.key);
+  });
+  for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    button.addEventListener(eventName, event => touchKeys.delete(event.pointerId));
+  }
+}
+start.addEventListener('click', () => {
+  reset();
+  overlay.hidden = true;
+  mode = 'playing';
+});
+
+const tick = 1 / 120;
+let previous = 0;
+let accumulator = 0;
+function frame(now) {
+  accumulator += Math.min(.05, (now - previous) / 1000);
+  previous = now;
+  while (accumulator >= tick) {
+    if (mode === 'playing') step(tick);
+    accumulator -= tick;
+  }
+  draw(now / 1000);
+  requestAnimationFrame(frame);
+}
+
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
