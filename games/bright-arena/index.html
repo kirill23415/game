@@ -375,18 +375,31 @@ function setup(T) {
       return leg;
     });
 
-    const leftArm=sculpt(model,new T.CapsuleGeometry(.078,.26,5,10),-.298,1.20,.033,shirt);
-    leftArm.rotation.x=-.35;
-    leftArm.rotation.z=-.14;
-    const rightArm=sculpt(model,new T.CapsuleGeometry(.08,.21,5,10),.282,1.26,.084,shirt);
-    rightArm.rotation.x=-.80;
-    const leftHand=sculpt(model,new T.CapsuleGeometry(.052,.185,4,10),-.13,1.18,.27,skin);
-    leftHand.rotation.z=.92;
-    leftHand.rotation.x=-.75;
-    const rightHand=sculpt(model,sphere,.19,1.25,.25,skin,[.065,.071,.071]);
-    hitParts.push(leftArm,rightArm,leftHand,rightHand);
+    function sleeveBetween(from,to,radius) {
+      const direction=to.clone().sub(from);
+      const midpoint=from.clone().lerp(to,.5);
+      const geometry=new T.CapsuleGeometry(radius,Math.max(0,direction.length()-radius),5,10);
+      const sleeve=sculpt(model,geometry,midpoint.x,midpoint.y,midpoint.z,shirt);
+      sleeve.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),direction.normalize());
+      hitParts.push(sleeve);
+    }
+
+    const arms=[
+      {shoulder:[-.224,1.32,.012],elbow:[-.275,1.13,.185],grip:[.13,1.235,.413]},
+      {shoulder:[.224,1.32,.012],elbow:[.304,1.10,.128],grip:[.183,1.19,.259]}
+    ];
+    for(const {shoulder,elbow,grip} of arms) {
+      const start=new T.Vector3(...shoulder);
+      const bend=new T.Vector3(...elbow);
+      const hand=new T.Vector3(...grip);
+      const wrist=hand.clone().lerp(bend,.14);
+      sleeveBetween(start,bend,.078);
+      sleeveBetween(bend,wrist,.063);
+      hitParts.push(sculpt(model,sphere,...grip,skin,[.056,.058,.061]));
+    }
 
     box(model,.17,1.28,.28,.13,.14,.29,0x393e47);
+    box(model,.17,1.19,.255,.073,.15,.077,0x393e47);
     box(model,.17,1.30,.47,.091,.092,.20,0x525969);
     box(model,.17,1.30,.571,.096,.096,.035,0xd38747);
     const muzzle=new T.Object3D();
