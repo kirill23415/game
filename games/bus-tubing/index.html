@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тюбинг за автобусом — Игры Кирилла</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111f35;color:#eff8ff;font:1rem system-ui,sans-serif}
+main{width:min(100%,780px);margin:auto;padding:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(1.35rem,5vw,2.1rem);margin:.35rem 0}
+a{color:#b9e8ff}
+#progress{margin:.5rem 0;font-weight:700}
+.scene{position:relative;overflow:hidden;border:1px solid #7691a8;border-radius:16px}
+canvas{display:block;width:100%;height:auto}
+#panel{position:absolute;inset:0;display:grid;place-items:center;background:#14274280;text-align:center;padding:12px}
+#panel[hidden]{display:none}
+.card{background:#152840;padding:clamp(12px,4vw,25px);border-radius:16px;max-width:90%}
+h2,p{margin:0 0 .65rem}
+button{color:#1d2634;background:#ffdd65;border:0;border-radius:9px;padding:.65rem 1rem;font:700 1rem system-ui;cursor:pointer;touch-action:none}
+button:focus-visible,a:focus-visible{outline:3px solid #8cecfc;outline-offset:3px}
+.controls{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:12px;margin:.7rem 0;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Тюбинг за автобусом</h1><a href="../../index.html">← В главное меню</a></header>
+<div id="progress">Трасса: 0%</div>
+<div class="scene">
+  <canvas width="720" height="510" aria-label="Снежная трасса с автобусом и тюбингом"></canvas>
+  <div id="panel"><div class="card">
+    <h2 id="status">Готов к заезду?</h2>
+    <p id="message">Прицепи тюбинг и объезжай препятствия.</p>
+    <button id="start">Прицепить тюбинг и поехать</button>
+  </div></div>
+</div>
+<div class="controls">
+  <button data-side="-1" aria-label="Влево">←</button>
+  <span>A / ← и D / → — рулить</span>
+  <button data-side="1" aria-label="Вправо">→</button>
+</div>
+</main>
+<script>
+'use strict';
+const canvas=document.querySelector('canvas');
+const ctx=canvas.getContext('2d');
+const panel=document.querySelector('#panel');
+const status=document.querySelector('#status');
+const message=document.querySelector('#message');
+const start=document.querySelector('#start');
+const progress=document.querySelector('#progress');
+const {width,height}=canvas;
+const tubeY=392;
+const busY=235;
+const finish=5600;
+const tubeRadius=22;
+const obstacles=[0,-95,95,0,85,-90,0,-105,100,0,92,-94,0,97,-102,0,90,-92]
+  .map((x,i)=>({x,distance:520+i*265,radius:i%3===0?28:20,ice:i%3!==0}));
+const sideFor={ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1};
+const pressed=new Set();
+const pointers=new Map();
+let distance=0;
+let tubeX=0;
+let lateral=0;
+let mode='ready';
+
+function center(at) {
+  return width/2+68*Math.sin(at/490)+24*Math.sin(at/225);
+}
+
+function begin() {
+  distance=0;
+  tubeX=center(0);
+  lateral=0;
+  mode='playing';
+  panel.hidden=true;
+  progress.textContent='Трасса: 0%';
+}
+
+function end(won) {
+  mode='ended';
+  status.textContent=won?'Финиш!':'Заезд окончен';
+  message.textContent=won?'Ты доехал до конца снежной трассы.':'Тюбинг задел препятствие.';
+  start.textContent='Поехать снова';
+  panel.hidden=false;
+  start.focus();
+}
+
+function step(dt) {
+  const held=[...[...pressed].map(key=>sideFor[key]),...pointers.values()];
+  const turn=Number(held.includes(1))-Number(held.includes(-1));
+  distance=Math.min(finish,distance+dt*(140+distance*.013));
+  const middle=center(distance);
+  lateral+=(turn*880+(middle-tubeX)*5-lateral*4.4)*dt;
+  tubeX+=lateral*dt;
+  tubeX=Math.max(middle-132,Math.min(middle+132,tubeX));
+  progress.textContent='Трасса: '+Math.floor(100*distance/finish)+'%';
+  for(const obstacle of obstacles) {
+    if(Math.hypot(center(obstacle.distance)+obstacle.x-tubeX,obstacle.distance-distance)<tubeRadius+obstacle.radius) {
+      end(false);
+      return;
+    }
+  }
+  if(distance>=finish)end(true);
+}
+
+function ellipse(x,y,rx,ry,color) {
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+  ctx.fill();
+}
+
+function path(points,color,size) {
+  ctx.strokeStyle=color;
+  ctx.lineWidth=size;
+  ctx.lineCap='round';
+  ctx.lineJoin='round';
+  ctx.beginPath();
+  points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.stroke();
+}
+
+function tree(x,y,size) {
+  ellipse(x+8,y+12,size*.57,size*.31,'#afc9df');
+  ctx.fillStyle='#426159';
+  for(let i=0;i<3;i++) {
+    ctx.beginPath();
+    ctx.moveTo(x,y-size*.66+i*size*.19);
+    ctx.lineTo(x-size*(.24+i*.085),y+i*size*.15);
+    ctx.lineTo(x+size*(.24+i*.085),y+i*size*.15);
+    ctx.fill();
+  }
+  path([[x-size*.22,y-size*.17],[x,y-size*.07],[x+size*.22,y-size*.17]],'#c4e7e6',3);
+}
+
+function draw() {
+  ctx.fillStyle='#e2f1f9';
+  ctx.fillRect(0,0,width,height);
+  const road=[];
+  for(let y=-20;y<=height+20;y+=8)road.push([center(distance+tubeY-y),y]);
+  path(road,'#c4dded',342);
+  path(road,'#d4e8f3',316);
+  for(const lane of [-48,48])path(road.map(([x,y])=>[x+lane,y]),'#c5dfed',3);
+
+  const first=Math.floor((distance+tubeY-height)/72);
+  for(let i=first;i<=first+10;i++) {
+    const at=i*72;
+    const y=tubeY+distance-at;
+    const x=center(at);
+    tree(x-192-18*Math.sin(i*3),y,36+14*(1+Math.cos(i)));
+    tree(x+191+25*Math.cos(i*2),y+23,42+10*Math.sin(i));
+    ellipse(x-145,y,5,3,'#f9fdff');
+    ellipse(x+125,y+45,4,3,'#f9fdff');
+  }
+  for(const obstacle of obstacles) {
+    const y=tubeY+distance-obstacle.distance;
+    if(y<-40 || y>height+40)continue;
+    const x=center(obstacle.distance)+obstacle.x;
+    ellipse(x+3,y+5,obstacle.radius,obstacle.radius*.72,'#b3cde0');
+    ellipse(x,y,obstacle.radius,obstacle.radius*.82,obstacle.ice?'#78aec9':'#f9fcff');
+    ellipse(x-5,y-5,obstacle.radius*.58,obstacle.radius*.35,obstacle.ice?'#acd9e9':'#fff');
+  }
+  const finishY=tubeY+distance-finish;
+  if(finishY>=0 && finishY<=height) {
+    const x=center(finish);
+    for(let i=0;i<20;i++) {
+      ctx.fillStyle=i%2?'#38536c':'#f7fdff';
+      ctx.fillRect(x-150+i*15,finishY-6,15,12);
+    }
+  }
+
+  const busX=center(distance+tubeY-busY);
+  if(mode!=='ready')path([[busX,busY+50],[(busX+tubeX)/2,(busY+tubeY)/2+15],[tubeX,tubeY-19]],'#714c34',4);
+  ellipse(busX+5,busY+7,36,55,'#a8c6da');
+  ctx.fillStyle='#223747';
+  for(const x of [busX-32,busX+25]) {
+    ctx.fillRect(x,busY-31,8,19);
+    ctx.fillRect(x,busY+23,8,19);
+  }
+  ctx.fillStyle='#e9a43c';
+  ctx.beginPath();
+  ctx.roundRect(busX-28,busY-51,56,103,10);
+  ctx.fill();
+  ctx.fillStyle='#ffcb59';
+  ctx.fillRect(busX-24,busY-28,48,57);
+  ctx.fillStyle='#355a72';
+  ctx.fillRect(busX-22,busY-42,44,12);
+  ctx.fillRect(busX-20,busY+31,40,11);
+  for(const x of [busX-21,busX+21]) {
+    ellipse(x,busY-46,3,3,'#fff5b0');
+    ellipse(x,busY+46,3,3,'#cc423b');
+  }
+  ellipse(tubeX+3,tubeY+7,25,22,'#adc7db');
+  ellipse(tubeX,tubeY,tubeRadius,tubeRadius,'#133e5d');
+  ellipse(tubeX,tubeY,tubeRadius-3,tubeRadius-3,'#1db5ba');
+  ellipse(tubeX,tubeY,13,13,'#153f63');
+  path([[tubeX-8,tubeY+6],[tubeX+8,tubeY+6]],'#f38c4f',10);
+  ellipse(tubeX,tubeY-6,9,9,'#694be0');
+  ellipse(tubeX,tubeY-7,5,4,'#c2b4ff');
+}
+
+window.addEventListener('keydown',event=>{
+  if(mode!=='playing'||!sideFor[event.code])return;
+  event.preventDefault();
+  pressed.add(event.code);
+});
+window.addEventListener('keyup',event=>pressed.delete(event.code));
+window.addEventListener('blur',()=>{pressed.clear();pointers.clear();});
+for(const button of document.querySelectorAll('[data-side]')) {
+  button.addEventListener('pointerdown',event=>{
+    if(mode!=='playing')return;
+    button.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId,Number(button.dataset.side));
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture']) {
+    button.addEventListener(event,input=>pointers.delete(input.pointerId));
+  }
+}
+start.addEventListener('click',()=>{
+  pressed.clear();
+  pointers.clear();
+  begin();
+});
+tubeX=center(0);
+let previous;
+function frame(now) {
+  const dt=previous===undefined?0:Math.min(.033,(now-previous)/1000);
+  previous=now;
+  if(mode==='playing')step(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
