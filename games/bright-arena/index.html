@@ -256,6 +256,21 @@ function setup(T) {
     effects.push({line,until:elapsed+.095});
   }
 
+  function enemyTracer(from,to) {
+    const direction=to.clone().sub(from);
+    const length=direction.length();
+    if(length<.001) return;
+    const geometry=new T.CylinderGeometry(.026,.043,length,8,1,true);
+    const material=new T.MeshBasicMaterial({
+      color:0xffdf46, transparent:true, depthWrite:false
+    });
+    const line=new T.Mesh(geometry,material);
+    line.position.copy(from).lerp(to,.5);
+    line.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),direction.normalize());
+    scene.add(line);
+    effects.push({line,until:elapsed+.24,fade:.16});
+  }
+
   function updateHud() {
     health.textContent=hp+' / 100 HP';
     healthBar.value=hp;
@@ -361,10 +376,11 @@ function setup(T) {
       bot.right.rotation.x=-bot.left.rotation.x;
       bot.bar.rotation.y=Math.atan2(player.x-pos.x,player.z-pos.z)-bot.model.rotation.y;
 
-      if(clear && elapsed>=bot.nextShot && botCanSee(pos.clone().add(new T.Vector3(0,1.37,0)),target)) {
-        const muzzle=pos.clone().add(new T.Vector3(0,1.37,0));
+      if(clear && elapsed>=bot.nextShot) {
+        const muzzle=bot.model.localToWorld(new T.Vector3(.42,1.02,.65));
+        if(!botCanSee(muzzle,target)) continue;
         bot.nextShot=elapsed+1.6+Math.random()*.8;
-        trace(muzzle,target.clone(),0xff6d8b);
+        enemyTracer(muzzle,target);
         hp=Math.max(0,hp-hitDamage);
         hurtFlash=.38;
         updateHud();
@@ -409,11 +425,17 @@ function setup(T) {
     hitFlash=Math.max(0,hitFlash-dt);
     damage.style.opacity=hurtFlash;
     crosshair.classList.toggle('hit',hitFlash>0);
-    while(effects.length && effects[0].until<elapsed) {
-      const {line}=effects.shift();
-      scene.remove(line);
-      line.geometry.dispose();
-      line.material.dispose();
+    for(let i=effects.length-1;i>=0;i--) {
+      const {line,until,fade}=effects[i];
+      const remaining=until-elapsed;
+      if(remaining<=0) {
+        scene.remove(line);
+        line.geometry.dispose();
+        line.material.dispose();
+        effects.splice(i,1);
+      } else if(fade) {
+        line.material.opacity=Math.min(1,remaining/fade);
+      }
     }
   }
 
