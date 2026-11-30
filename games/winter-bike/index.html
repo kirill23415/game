@@ -21,7 +21,7 @@
   button { font: inherit; font-weight: 700; background: #d9f3ff; color: #102431; border: 0; border-radius: .5rem; padding: .55rem .85rem; cursor: pointer; }
   button:focus-visible, a:focus-visible { outline: 3px solid #ffcd52; outline-offset: 3px; }
   .controls { justify-content: center; margin-top: .8rem; text-align: center; }
-  .touch { display: flex; justify-content: center; gap: .45rem; margin-top: .7rem; }
+  .touch { display: flex; justify-content: center; flex-wrap: wrap; gap: .45rem; margin-top: .7rem; }
   .touch button { touch-action: none; }
   @media (hover: hover) and (pointer: fine) { .touch { display: none; } }
 </style>
@@ -43,12 +43,14 @@
   <div class="controls">
     <span>W / ↑ — газ</span><span>S / ↓ — тормоз</span>
     <span>A / ← — вращение назад</span><span>D / → — вращение вперёд</span>
+    <span>Пробел — прыжок с сугроба</span>
   </div>
   <div class="touch" aria-label="Сенсорное управление">
     <button data-key="KeyA" aria-label="Вращение назад">←</button>
     <button data-key="KeyD" aria-label="Вращение вперёд">→</button>
     <button data-key="KeyS">Тормоз</button>
     <button data-key="KeyW">Газ</button>
+    <button id="jump">Прыжок</button>
   </div>
 </main>
 <script>
@@ -116,10 +118,16 @@ const held = code => [...keys].some(key => aliases[key] === code) || [...touchKe
 let bike;
 let mode = 'ready';
 let collected = 0;
+let jumpBuffer = 0;
+
+function queueJump() {
+  if (mode === 'playing') jumpBuffer = 0.18;
+}
 
 function reset() {
   bike = { x: startX, y: axleHeight(startX, 0), speed: 0, vy: 0, angle: 0, spin: 0, grounded: true };
   collected = 0;
+  jumpBuffer = 0;
   for (const coin of coins) coin.taken = false;
   updateScore();
 }
@@ -147,6 +155,17 @@ function step(dt) {
   bike.speed = Math.max(0, Math.min(620, bike.speed + acceleration * dt));
   bike.x += bike.speed * dt;
   const tangent = Math.atan(slope(bike.x));
+  if (jumpBuffer > 0) {
+    if (bike.grounded && bumps.some(([center, span]) => Math.abs(bike.x - center) < span)) {
+      bike.grounded = false;
+      bike.vy = Math.min(bike.vy, 0) - 320;
+      bike.spin = 0;
+      jumpBuffer = 0;
+    } else {
+      jumpBuffer -= dt;
+    }
+  }
+
   if (bike.grounded) {
     const support = axleHeight(bike.x, tangent);
     const fall = y + bike.vy * dt + gravity * dt * dt / 2;
@@ -314,13 +333,24 @@ function draw(time) {
 }
 
 window.addEventListener('keydown', event => {
-  if (!aliases[event.code] || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.code === 'Space' && mode === 'playing') {
+    event.preventDefault();
+    if (!event.repeat) queueJump();
+    return;
+  }
+  if (!aliases[event.code]) return;
   if (event.target.closest('button, a') && mode !== 'playing') return;
   event.preventDefault();
   keys.add(event.code);
 });
 window.addEventListener('keyup', event => keys.delete(event.code));
-window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); });
+window.addEventListener('blur', () => {
+  keys.clear();
+  touchKeys.clear();
+  jumpBuffer = 0;
+});
+document.querySelector('#jump').addEventListener('click', queueJump);
 for (const button of document.querySelectorAll('[data-key]')) {
   button.addEventListener('pointerdown', event => {
     button.setPointerCapture(event.pointerId);
