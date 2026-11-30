@@ -79,19 +79,49 @@ try {
 
 function setup(T) {
   const scene = new T.Scene();
-  scene.background = new T.Color(0x84d8fa);
-  scene.fog = new T.Fog(0x84d8fa, 39, 84);
-  const camera = new T.PerspectiveCamera(74, 1, .055, 110);
+  scene.background = new T.Color(0xadc4d2);
+  scene.fog = new T.Fog(0xadc4d2, 39, 84);
+  const camera = new T.PerspectiveCamera(74, 1, .055, 130);
   camera.rotation.order = 'YXZ';
   scene.add(camera);
   const renderer = new T.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.12;
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
   arena.prepend(renderer.domElement);
   const canvas = renderer.domElement;
-  scene.add(new T.HemisphereLight(0xfff9e3, 0x8db6de, 2.15));
-  const sun = new T.DirectionalLight(0xffedd2, 2.35);
+  scene.add(new T.HemisphereLight(0xe6f2fd, 0x87785c, 1.65));
+  const sun = new T.DirectionalLight(0xffe6bf, 2.15);
   sun.position.set(-12, 24, 13);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024);
+  Object.assign(sun.shadow.camera,{left:-33,right:33,top:33,bottom:-33,near:.5,far:78});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias=.035;
   scene.add(sun);
+
+  const sky=new T.Mesh(new T.SphereGeometry(88,24,16),new T.ShaderMaterial({
+    side:T.BackSide, depthWrite:false,
+    vertexShader:`
+      varying vec3 direction;
+      void main() {
+        direction=position;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+      }`,
+    fragmentShader:`
+      varying vec3 direction;
+      void main() {
+        vec3 dir=normalize(direction);
+        float height=smoothstep(-0.02,0.7,dir.y);
+        vec3 color=mix(vec3(.69,.78,.82),vec3(.24,.48,.68),height);
+        float light=pow(max(0.0,dot(dir,normalize(vec3(-.5,.75,.4)))),32.0);
+        gl_FragColor=vec4(color+light*vec3(.22,.15,.06),1.0);
+      }`
+  }));
+  sky.renderOrder=-10;
+  scene.add(sky);
 
   const edge = 22;
   const maxHealth = 100;
@@ -107,9 +137,62 @@ function setup(T) {
     return materials.get(color);
   }
 
+  const textures=new Map();
+  function surface(kind) {
+    if(textures.has(kind)) return textures.get(kind);
+    const size=128;
+    const pixels=new Uint8Array(size*size*4);
+    let seed=2179;
+    for(let y=0;y<size;y++) {
+      for(let x=0;x<size;x++) {
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        const grain=(seed/4294967296-.5);
+        const patch=Math.sin(x*Math.PI/32)*Math.cos(y*Math.PI/64);
+        let shade;
+        if(kind==='wood') {
+          const fiber=Math.sin(y*Math.PI/4+Math.sin(x*Math.PI/64)*1.8);
+          shade=.78+fiber*.08+grain*.16-(y%32<2?.25:0);
+        } else if(kind==='metal') {
+          shade=.76+Math.cos(x*Math.PI/8)*.13+grain*.13+patch*.045;
+        } else if(kind==='grass') {
+          shade=.72+patch*.13+grain*.34;
+        } else {
+          shade=.85+patch*.07+grain*.20;
+        }
+        const offset=(y*size+x)*4;
+        pixels[offset]=pixels[offset+1]=pixels[offset+2]=Math.round(255*shade);
+        pixels[offset+3]=255;
+      }
+    }
+    const texture=new T.DataTexture(pixels,size,size);
+    texture.colorSpace=T.SRGBColorSpace;
+    texture.wrapS=texture.wrapT=T.RepeatWrapping;
+    texture.magFilter=T.LinearFilter;
+    texture.minFilter=T.LinearMipmapLinearFilter;
+    texture.generateMipmaps=true;
+    texture.anisotropy=Math.min(8,renderer.capabilities?.getMaxAnisotropy() || 1);
+    texture.needsUpdate=true;
+    textures.set(kind,texture);
+    return texture;
+  }
+
+  function applySurface(mesh,kind,w,h,d,meterScale) {
+    const uv=mesh.geometry.attributes.uv;
+    const spans=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+    spans.forEach(([u,v],face)=>{
+      for(let i=face*4;i<face*4+4;i++) uv.setXY(i,uv.getX(i)*u/meterScale,uv.getY(i)*v/meterScale);
+    });
+    mesh.material=mesh.material.clone();
+    mesh.material.map=surface(kind);
+    mesh.material.roughness=kind==='metal'?.62:.94;
+    mesh.material.metalness=kind==='metal'?.25:0;
+  }
+
   function box(parent, x, y, z, w, h, d, color) {
     const mesh = new T.Mesh(new T.BoxGeometry(w,h,d), material(color));
     mesh.position.set(x,y,z);
+    mesh.castShadow=parent!==camera;
+    mesh.receiveShadow=true;
     parent.add(mesh);
     return mesh;
   }
@@ -121,43 +204,61 @@ function setup(T) {
     scene.add(mesh);
   }
 
-  function cover(x,z,w,h,d,color,trim) {
-    const base = box(scene,x,h/2,z,w,h,d,color);
+  function cover(x,z,w,h,d,color,trim,kind='concrete') {
+    const base=box(scene,x,h/2,z,w,h,d,color);
+    applySurface(base,kind,w,h,d,kind==='grass'?4:kind==='wood'?1.8:2);
     obstacles.push({x,z,w,h,d});
     coverMeshes.push(base);
-    // Decorative strips sit inside the collision volume.
-    const cap = box(scene,x,h-.14,z,w,.28,d,trim);
-    coverMeshes.push(cap);
-    return base;
-  }
-
-  box(scene,0,-.26,0,45,.5,45,0xa6ce62);
-  for (let x=-20;x<=20;x+=4) {
-    for (let z=-20;z<=20;z+=4) {
-      if ((x*x+z*z)%3===1) box(scene,x,.002,z,3.98,.014,3.98,0xb5d675);
+    // Trim stays within the collision volume and leaves the top height unchanged.
+    const cap=box(scene,x,h-.14,z,w,.28,d,trim);
+    cap.position.y+=.004;
+    cap.scale.x+=.001;
+    cap.scale.z+=.001;
+    if(kind==='wood') {
+      for(const sign of [-1,1]) {
+        for(const y of [.23,h-.39]) {
+          const brace=box(scene,x,y,z+sign*d/2,w,.13,.025,0x765633);
+          applySurface(brace,'wood',w,.13,.025,1.8);
+        }
+      }
     }
   }
-  cover(0,-5,7,3.8,2.4,0x6763e4,0xa995ff);
-  cover(-12,3,5,4.4,3.4,0x3964bc,0x68cde4);
-  cover(11,7,4.5,3.25,4,0xe87959,0xffae6c);
-  cover(12,-10,2.4,3.1,6.2,0x5ca4b9,0x9ae6dd);
-  cover(-9,-12,6,2.6,2.2,0xe29645,0xffcf65);
-  for (const [x,z,h] of [[-5,8,1.5],[3,8,1.65],[-4,-15,1.4],[5,-12,1.55],[17,0,1.6],[-16,-5,1.8],[5,15,1.3]]) {
-    cover(x,z,1.8,h,1.8,0xbd6e42,0xffc66b);
+
+  const grass=box(scene,0,-.26,0,45,.5,45,0x829958);
+  applySurface(grass,'grass',45,.5,45,5);
+  for(const [x,z,w,d] of [[0,13,3.8,18],[-7,4,14,3.2],[11,-8,3,14]]) {
+    const path=box(scene,x,-.009,z,w,.008,d,0xb7a783);
+    applySurface(path,'concrete',w,.008,d,4);
+    path.castShadow=false;
   }
-  // Arena rails are solid at the same boundary used by movement.
-  cover(0,-22.6,46,.78,1.2,0x4e77a7,0xf7df77);
-  cover(0,22.6,46,.78,1.2,0x4e77a7,0xf7df77);
-  cover(-22.6,0,1.2,.78,44,0x4e77a7,0xf7df77);
-  cover(22.6,0,1.2,.78,44,0x4e77a7,0xf7df77);
-  box(scene,0,-.65,0,155,.25,155,0x86b98c);
-  for (let i=0;i<32;i++) {
+  cover(0,-5,7,3.8,2.4,0x9b9e91,0x696d63);
+  cover(-12,3,5,4.4,3.4,0x58767c,0x8fa6a1,'metal');
+  cover(11,7,4.5,3.25,4,0xaa775d,0x72594d,'metal');
+  cover(12,-10,2.4,3.1,6.2,0x897c63,0xb8ab87);
+  cover(-9,-12,6,2.6,2.2,0x8c784f,0xb3a47e);
+  for (const [x,z,h] of [[-5,8,1.5],[3,8,1.65],[-4,-15,1.4],[5,-12,1.55],[17,0,1.6],[-16,-5,1.8],[5,15,1.3]]) {
+    cover(x,z,1.8,h,1.8,0xb38a58,0x806447,'wood');
+  }
+  cover(0,-22.6,46,.78,1.2,0x7d8479,0xc0ad76);
+  cover(0,22.6,46,.78,1.2,0x7d8479,0xc0ad76);
+  cover(-22.6,0,1.2,.78,44,0x7d8479,0xc0ad76);
+  cover(22.6,0,1.2,.78,44,0x7d8479,0xc0ad76);
+  const outskirts=box(scene,0,-.65,0,155,.25,155,0x748d60);
+  applySurface(outskirts,'grass',155,.25,155,7);
+  for(let i=0;i<32;i++) {
     const angle=i*Math.PI/16;
     const distance=28+(i%4)*2;
     const x=Math.cos(angle)*distance, z=Math.sin(angle)*distance;
-    box(scene,x,1.0,z,.55,2,.55,0x9b694c);
-    rock(x,3,z,[1.45,2.05,1.45],i%2?0x57b28c:0x67bd72);
-    if(i%3===0) rock(x*1.9,10+i%5,z*1.9,[6,1.2,3],0xfff5e1);
+    const trunk=new T.Mesh(new T.CylinderGeometry(.13,.25,3,7),material(0x75624d));
+    trunk.position.set(x,1.5,z);
+    scene.add(trunk);
+    for(let j=0;j<3;j++) {
+      const foliage=new T.Mesh(new T.ConeGeometry(1.7-j*.32,2.7,9),material([0x455b3b,0x516e43,0x657e4e][j]));
+      foliage.position.set(x,2.8+j*.92+(i%5)*.12,z);
+      foliage.rotation.y=i*.72+j;
+      scene.add(foliage);
+    }
+    if(i%3===0) rock(x*1.65,0,z*1.65,[6,3+i%5,5],0x75837d);
   }
 
   const blaster = new T.Group();
@@ -175,6 +276,8 @@ function setup(T) {
     mesh.material.depthTest=false;
     mesh.material.depthWrite=false;
     mesh.renderOrder=10;
+    mesh.castShadow=false;
+    mesh.receiveShadow=false;
   });
 
   const player = new T.Vector3(0,0,17);
@@ -225,7 +328,7 @@ function setup(T) {
   for (let i=0;i<3;i++) {
     const model = new T.Group();
     scene.add(model);
-    const color = [0xef655e,0xb56af8,0xf5a041][i];
+    const color = [0xbe6259,0x786bab,0xb98c51][i];
     const body = box(model,0,.93,0,.66,.72,.44,color);
     const head = box(model,0,1.52,0,.56,.47,.51,color);
     box(model,0,1.55,.262,.44,.17,.02,0x243b62);
