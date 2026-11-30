@@ -13,7 +13,8 @@ h1{font-size:clamp(1.35rem,5vw,2.1rem);margin:.35rem 0}
 a{color:#b9e8ff}
 #progress{margin:.5rem 0;font-weight:700}
 .scene{position:relative;overflow:hidden;border:1px solid #7691a8;border-radius:16px}
-canvas{display:block;width:100%;height:auto}
+.scene{height:clamp(280px,68vh,680px)}
+canvas{display:block;width:100%;height:100%}
 #panel{position:absolute;inset:0;display:grid;place-items:center;background:#14274280;text-align:center;padding:12px}
 #panel[hidden]{display:none}
 .card{background:#152840;padding:clamp(12px,4vw,25px);border-radius:16px;max-width:90%}
@@ -28,11 +29,11 @@ button:focus-visible,a:focus-visible{outline:3px solid #8cecfc;outline-offset:3p
 <header><h1>Тюбинг за автобусом</h1><a href="../../index.html">← В главное меню</a></header>
 <div id="progress">Трасса: 0%</div>
 <div class="scene">
-  <canvas width="720" height="510" aria-label="Снежная трасса с автобусом и тюбингом"></canvas>
+  <canvas aria-label="Снежная трасса от первого лица"></canvas>
   <div id="panel"><div class="card">
     <h2 id="status">Готов к заезду?</h2>
     <p id="message">Прицепи тюбинг и объезжай препятствия.</p>
-    <button id="start">Прицепить тюбинг и поехать</button>
+    <button id="start" disabled>Прицепить тюбинг и поехать</button>
   </div></div>
 </div>
 <div class="controls">
@@ -41,22 +42,23 @@ button:focus-visible,a:focus-visible{outline:3px solid #8cecfc;outline-offset:3p
   <button data-side="1" aria-label="Вправо">→</button>
 </div>
 </main>
-<script>
+<script type="module">
 'use strict';
 const canvas=document.querySelector('canvas');
-const ctx=canvas.getContext('2d');
+
 const panel=document.querySelector('#panel');
 const status=document.querySelector('#status');
 const message=document.querySelector('#message');
 const start=document.querySelector('#start');
 const progress=document.querySelector('#progress');
-const {width,height}=canvas;
-const tubeY=392;
-const busY=235;
-const finish=5600;
+const width=720;
+const finish=12400;
 const tubeRadius=22;
-const obstacles=[0,-95,95,0,85,-90,0,-105,100,0,92,-94,0,97,-102,0,90,-92]
-  .map((x,i)=>({x,distance:520+i*265,radius:i%3===0?28:20,ice:i%3!==0}));
+const lanes=[0,-95,95,0,85,-90,0,-105,100,0,92,-94,0,97,-102,0,90,-92];
+const obstacles=Array.from({length:50},(_,i)=>({
+  x:lanes[i%lanes.length],distance:520+i*236,radius:i%3===0?27:21,
+  kind:i%3
+}));
 const sideFor={ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1};
 const pressed=new Set();
 const pointers=new Map();
@@ -90,7 +92,7 @@ function end(won) {
 function step(dt) {
   const held=[...[...pressed].map(key=>sideFor[key]),...pointers.values()];
   const turn=Number(held.includes(1))-Number(held.includes(-1));
-  distance=Math.min(finish,distance+dt*(140+distance*.013));
+  distance=Math.min(finish,distance+dt*(140+Math.min(distance*.012,76)));
   const middle=center(distance);
   lateral+=(turn*880+(middle-tubeX)*5-lateral*4.4)*dt;
   tubeX+=lateral*dt;
@@ -105,100 +107,229 @@ function step(dt) {
   if(distance>=finish)end(true);
 }
 
-function ellipse(x,y,rx,ry,color) {
-  ctx.fillStyle=color;
-  ctx.beginPath();
-  ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
-  ctx.fill();
-}
+function createWorld(T) {
+  const scale=1/35;
+  const scene=new T.Scene();
+  scene.background=new T.Color(0xc0d6e5);
+  scene.fog=new T.FogExp2(0xc0d6e5,.031);
+  const camera=new T.PerspectiveCamera(73,1,.04,135);
+  scene.add(camera);
+  const renderer=new T.WebGLRenderer({canvas,antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.6));
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.15;
+  scene.add(new T.HemisphereLight(0xefF7ff,0x8292ae,2.1));
+  const sun=new T.DirectionalLight(0xffe6c6,2.5);
+  sun.position.set(-8,13,-5);
+  scene.add(sun);
 
-function path(points,color,size) {
-  ctx.strokeStyle=color;
-  ctx.lineWidth=size;
-  ctx.lineCap='round';
-  ctx.lineJoin='round';
-  ctx.beginPath();
-  points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
-  ctx.stroke();
-}
+  const material=(color,roughness=.85,metalness=0)=>
+    new T.MeshStandardMaterial({color,roughness,metalness});
+  const snow=material(0xdce9f0);
+  const bark=material(0x67554f);
+  const needles=material(0x304f46);
+  const ice=material(0x7fa8bd,.23,.1);
+  const stone=material(0x78838b);
+  const rubber=material(0x26303a);
+  const paint=material(0xc8923c,.43,.12);
+  const rail=material(0xc3b7a3,.52,.2);
+  const glass=material(0x467283,.25,.3);
+  const red=new T.MeshBasicMaterial({color:0xe45838});
+  const bushGeometry=new T.IcosahedronGeometry(1,1);
+  const position=(at,offset=0)=>[(center(at)-width/2+offset)*scale,-at*scale];
 
-function tree(x,y,size) {
-  ellipse(x+8,y+12,size*.57,size*.31,'#afc9df');
-  ctx.fillStyle='#426159';
-  for(let i=0;i<3;i++) {
-    ctx.beginPath();
-    ctx.moveTo(x,y-size*.66+i*size*.19);
-    ctx.lineTo(x-size*(.24+i*.085),y+i*size*.15);
-    ctx.lineTo(x+size*(.24+i*.085),y+i*size*.15);
-    ctx.fill();
+  function mesh(parent,geometry,surface,x,y,z) {
+    const object=new T.Mesh(geometry,surface);
+    object.position.set(x,y,z);
+    parent.add(object);
+    return object;
   }
-  path([[x-size*.22,y-size*.17],[x,y-size*.07],[x+size*.22,y-size*.17]],'#c4e7e6',3);
-}
 
-function draw() {
-  ctx.fillStyle='#e2f1f9';
-  ctx.fillRect(0,0,width,height);
-  const road=[];
-  for(let y=-20;y<=height+20;y+=8)road.push([center(distance+tubeY-y),y]);
-  path(road,'#c4dded',342);
-  path(road,'#d4e8f3',316);
-  for(const lane of [-48,48])path(road.map(([x,y])=>[x+lane,y]),'#c5dfed',3);
+  function box(parent,surface,x,y,z,w,h,d) {
+    return mesh(parent,new T.BoxGeometry(w,h,d),surface,x,y,z);
+  }
 
-  const first=Math.floor((distance+tubeY-height)/72);
-  for(let i=first;i<=first+10;i++) {
-    const at=i*72;
-    const y=tubeY+distance-at;
-    const x=center(at);
-    tree(x-192-18*Math.sin(i*3),y,36+14*(1+Math.cos(i)));
-    tree(x+191+25*Math.cos(i*2),y+23,42+10*Math.sin(i));
-    ellipse(x-145,y,5,3,'#f9fdff');
-    ellipse(x+125,y+45,4,3,'#f9fdff');
+  const ground=mesh(scene,new T.PlaneGeometry(90,(finish+2500)*scale),snow,0,-.045,-finish*scale/2);
+  ground.rotation.x=-Math.PI/2;
+
+  const size=128;
+  const pixels=new Uint8Array(size*size*4);
+  let seed=812;
+  for(let y=0;y<size;y++) {
+    for(let x=0;x<size;x++) {
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const grain=(seed/4294967296-.5)*18;
+      const drift=Math.sin(x*Math.PI/32)*Math.cos(y*Math.PI/64)*9;
+      const index=(y*size+x)*4;
+      pixels[index]=221+grain+drift;
+      pixels[index+1]=232+grain+drift;
+      pixels[index+2]=239+grain+drift;
+      pixels[index+3]=255;
+    }
   }
-  for(const obstacle of obstacles) {
-    const y=tubeY+distance-obstacle.distance;
-    if(y<-40 || y>height+40)continue;
-    const x=center(obstacle.distance)+obstacle.x;
-    ellipse(x+3,y+5,obstacle.radius,obstacle.radius*.72,'#b3cde0');
-    ellipse(x,y,obstacle.radius,obstacle.radius*.82,obstacle.ice?'#78aec9':'#f9fcff');
-    ellipse(x-5,y-5,obstacle.radius*.58,obstacle.radius*.35,obstacle.ice?'#acd9e9':'#fff');
+  const packed=new T.DataTexture(pixels,size,size);
+  packed.colorSpace=T.SRGBColorSpace;
+  packed.wrapS=packed.wrapT=T.RepeatWrapping;
+  packed.magFilter=T.LinearFilter;
+  packed.minFilter=T.LinearMipmapLinearFilter;
+  packed.generateMipmaps=true;
+  packed.needsUpdate=true;
+  const trailMaterial=material(0xd2dce5,.82);
+  trailMaterial.map=packed;
+
+  function ribbon(offset,halfWidth,y,surface) {
+    const vertex=[],uv=[],indices=[];
+    for(let at=-230;at<=finish+850;at+=20) {
+      const [x,z]=position(at,offset);
+      vertex.push(x-halfWidth,y,z,x+halfWidth,y,z);
+      uv.push(0,at/115,2,at/115);
+      const n=vertex.length/3-2;
+      if(n>0)indices.push(n-2,n-1,n,n-1,n+1,n);
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertex,3));
+    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    mesh(scene,geometry,surface,0,0,0);
   }
-  const finishY=tubeY+distance-finish;
-  if(finishY>=0 && finishY<=height) {
-    const x=center(finish);
-    for(let i=0;i<20;i++) {
-      ctx.fillStyle=i%2?'#38536c':'#f7fdff';
-      ctx.fillRect(x-150+i*15,finishY-6,15,12);
+
+  ribbon(0,4.52,0,trailMaterial);
+  const tracks=material(0xa6b7c8);
+  ribbon(-37,.14,.006,tracks);
+  ribbon(37,.14,.006,tracks);
+
+  const trees=[];
+  for(let at=-170;at<finish+900;at+=112) {
+    for(const side of [-1,1]) {
+      for(let row=0;row<2;row++) {
+        const [x,z]=position(at+row*47,side*(197+row*83+24*Math.sin(at*.038+side)));
+        trees.push({x,z,height:3.3+1.5*(1+Math.sin(at*.027+side+row))});
+      }
+    }
+  }
+  const stamp=new T.Object3D();
+  function treeLayer(geometry,surface,place) {
+    const grove=new T.InstancedMesh(geometry,surface,trees.length);
+    trees.forEach((tree,i)=>{
+      place(tree);
+      stamp.rotation.set(0,i*.73,0);
+      stamp.updateMatrix();
+      grove.setMatrixAt(i,stamp.matrix);
+    });
+    grove.instanceMatrix.needsUpdate=true;
+    scene.add(grove);
+  }
+
+  treeLayer(new T.CylinderGeometry(.065,.13,1,7),bark,({x,z,height})=>{
+    stamp.position.set(x,height*.32,z);
+    stamp.scale.set(1,height*.64,1);
+  });
+  const cone=new T.ConeGeometry(1,1,9);
+  for(let tier=0;tier<3;tier++) {
+    for(const frosted of [false,true]) {
+      treeLayer(cone,frosted?snow:needles,({x,z,height})=>{
+        const wide=height*(.26-tier*.05);
+        stamp.position.set(x,height*(.45+tier*.188)+(frosted?.14:0),z);
+        const ratio=frosted?.83:1;
+        stamp.scale.set(wide*ratio,height*.48*ratio,wide*ratio);
+      });
     }
   }
 
-  const busX=center(distance+tubeY-busY);
-  if(mode!=='ready')path([[busX,busY+50],[(busX+tubeX)/2,(busY+tubeY)/2+15],[tubeX,tubeY-19]],'#714c34',4);
-  ellipse(busX+5,busY+7,36,55,'#a8c6da');
-  ctx.fillStyle='#223747';
-  for(const x of [busX-32,busX+25]) {
-    ctx.fillRect(x,busY-31,8,19);
-    ctx.fillRect(x,busY+23,8,19);
+  const shadowGeometry=new T.CircleGeometry(1,22);
+  shadowGeometry.rotateX(-Math.PI/2);
+  const shadowSurface=new T.MeshBasicMaterial({color:0x627992,transparent:true,opacity:.22,depthWrite:false});
+  function shadow(x,z,rx,rz) {
+    const shape=mesh(scene,shadowGeometry,shadowSurface,x,.013,z);
+    shape.scale.set(rx,1,rz);
+    return shape;
   }
-  ctx.fillStyle='#e9a43c';
-  ctx.beginPath();
-  ctx.roundRect(busX-28,busY-51,56,103,10);
-  ctx.fill();
-  ctx.fillStyle='#ffcb59';
-  ctx.fillRect(busX-24,busY-28,48,57);
-  ctx.fillStyle='#355a72';
-  ctx.fillRect(busX-22,busY-42,44,12);
-  ctx.fillRect(busX-20,busY+31,40,11);
-  for(const x of [busX-21,busX+21]) {
-    ellipse(x,busY-46,3,3,'#fff5b0');
-    ellipse(x,busY+46,3,3,'#cc423b');
+
+  for(const item of obstacles) {
+    const [x,z]=position(item.distance,item.x);
+    const radius=item.radius*scale;
+    const profile=[.63,.37,.45][item.kind];
+    const object=mesh(scene,bushGeometry,[snow,ice,stone][item.kind],x,profile*.55,z);
+    object.scale.set(radius,profile,radius*.92);
+    object.rotation.set(.16,item.distance,0);
+    if(item.kind===2) {
+      const cap=mesh(scene,bushGeometry,snow,x,profile*.93,z);
+      cap.scale.set(radius*.83,profile*.29,radius*.77);
+    }
+    shadow(x+.18,z+.12,radius*1.16,radius);
   }
-  ellipse(tubeX+3,tubeY+7,25,22,'#adc7db');
-  ellipse(tubeX,tubeY,tubeRadius,tubeRadius,'#133e5d');
-  ellipse(tubeX,tubeY,tubeRadius-3,tubeRadius-3,'#1db5ba');
-  ellipse(tubeX,tubeY,13,13,'#153f63');
-  path([[tubeX-8,tubeY+6],[tubeX+8,tubeY+6]],'#f38c4f',10);
-  ellipse(tubeX,tubeY-6,9,9,'#694be0');
-  ellipse(tubeX,tubeY-7,5,4,'#c2b4ff');
+
+  const [finishX,finishZ]=position(finish);
+  for(const side of [-1,1])box(scene,rail,finishX+side*4.5,1.6,finishZ,.13,3.2,.13);
+  for(let i=0;i<18;i++) {
+    for(let row=0;row<2;row++) {
+      box(scene,(i+row)%2?rubber:snow,finishX-4.25+i*.5,3.17+row*.27,finishZ,.5,.27,.11);
+    }
+  }
+
+  const bus=new T.Group();
+  scene.add(bus);
+  box(bus,rubber,0,.60,0,2.22,.3,4.9);
+  box(bus,paint,0,1.51,0,2.38,1.62,5.08);
+  box(bus,snow,0,2.37,0,2.40,.17,5.14);
+  box(bus,rail,0,.72,2.58,2.34,.19,.16);
+  box(bus,glass,0,1.87,2.55,1.83,.64,.035);
+  box(bus,rail,0,1.16,2.56,.36,.15,.035);
+  for(const side of [-1,1]) {
+    box(bus,red,side*.94,1.04,2.55,.26,.23,.045);
+    for(let i=0;i<4;i++)box(bus,glass,side*1.2,1.85,-1.7+i*1.08,.04,.624,.84);
+    for(const z of [-1.52,1.52]) {
+      const wheel=mesh(bus,new T.CylinderGeometry(.43,.43,.24,16),rubber,side*1.12,.43,z);
+      wheel.rotation.z=Math.PI/2;
+      const hub=mesh(bus,new T.CylinderGeometry(.22,.22,.025,12),rail,side*1.25,.43,z);
+      hub.rotation.z=Math.PI/2;
+    }
+  }
+  const busShadow=shadow(0,0,1.5,3.15);
+
+  const tube=new T.Group();
+  scene.add(tube);
+  const ring=mesh(tube,new T.TorusGeometry(.48,.16,12,32),material(0x197e86,.44),0,.19,0);
+  ring.rotation.x=Math.PI/2;
+  for(const side of [-1,1]) {
+    box(tube,material(0x384551),side*.27,.26,-.37,.19,.12,.17);
+  }
+  const tether=mesh(scene,new T.CylinderGeometry(.019,.019,1,7),material(0xb59058),0,0,0);
+  const up=new T.Vector3(0,1,0);
+
+  function resize() {
+    const w=canvas.clientWidth;
+    const h=Math.max(1,canvas.clientHeight);
+    renderer.setSize(w,h,false);
+    camera.aspect=w/h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+
+  return function draw(now) {
+    const busAt=distance+234;
+    const [bx,bz]=position(busAt);
+    bus.position.set(bx,0,bz);
+    bus.rotation.y=-Math.atan2(center(busAt+5)-center(busAt-5),10);
+    busShadow.position.set(bx+.24,.013,bz+.13);
+    const tx=(tubeX-width/2)*scale;
+    const tz=-distance*scale;
+    tube.position.set(tx,0,tz);
+    const wobble=mode==='playing'?Math.sin(now*.009)*.023:0;
+    camera.position.set(tx,.84+wobble,tz+.08);
+    camera.lookAt(tx+(bx-tx)*.58,.65,bz);
+    camera.rotateZ(-lateral*.00021);
+    const hitch=bus.localToWorld(new T.Vector3(0,.66,2.67));
+    const grip=new T.Vector3(tx,.24,tz-.58);
+    const rope=hitch.clone().sub(grip);
+    tether.visible=mode!=='ready';
+    tether.position.copy(grip).lerp(hitch,.5);
+    tether.quaternion.setFromUnitVectors(up,rope.clone().normalize());
+    tether.scale.y=rope.length();
+    renderer.render(scene,camera);
+  };
 }
 
 window.addEventListener('keydown',event=>{
@@ -224,15 +355,25 @@ start.addEventListener('click',()=>{
   begin();
 });
 tubeX=center(0);
-let previous;
-function frame(now) {
-  const dt=previous===undefined?0:Math.min(.033,(now-previous)/1000);
-  previous=now;
-  if(mode==='playing')step(dt);
-  draw();
+try {
+  const T=await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
+  const draw=createWorld(T);
+  draw(0);
+  start.disabled=false;
+  let previous;
+  function frame(now) {
+    const dt=previous===undefined?0:Math.min(.033,(now-previous)/1000);
+    previous=now;
+    if(mode==='playing')step(dt);
+    draw(now);
+    requestAnimationFrame(frame);
+  }
   requestAnimationFrame(frame);
+} catch(error) {
+  status.textContent='Не удалось запустить 3D';
+  message.textContent='Проверь, поддерживает ли браузер WebGL, и обнови страницу.';
+  console.error(error);
 }
-requestAnimationFrame(frame);
 </script>
 </body>
 </html>
