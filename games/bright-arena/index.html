@@ -129,7 +129,7 @@ function setup(T) {
   const respawnDelay = 15;
   const eye = 1.62;
   const obstacles = [];
-  const coverMeshes = [];
+  const coverBounds = [];
   const materials = new Map();
 
   function material(color) {
@@ -208,7 +208,10 @@ function setup(T) {
     const base=box(scene,x,h/2,z,w,h,d,color);
     applySurface(base,kind,w,h,d,kind==='grass'?4:kind==='wood'?1.8:2);
     obstacles.push({x,z,w,h,d});
-    coverMeshes.push(base);
+    coverBounds.push(new T.Box3(
+      new T.Vector3(x-w/2,0,z-d/2),
+      new T.Vector3(x+w/2,h,z+d/2)
+    ));
     // Trim stays within the collision volume and leaves the top height unchanged.
     const cap=box(scene,x,h-.14,z,w,.28,d,trim);
     cap.position.y+=.004;
@@ -464,15 +467,39 @@ function setup(T) {
     updateHud();
   }
 
+  function coverImpact(from,to) {
+    const direction=to.clone().sub(from);
+    let distance=direction.length();
+    const path=new T.Ray(from,direction.normalize());
+    const point=new T.Vector3();
+    let closest=null;
+    for(const bounds of coverBounds) {
+      if(bounds.containsPoint(from)) return from.clone();
+      if(path.intersectBox(bounds,point)) {
+        const hitDistance=point.distanceTo(from);
+        if(hitDistance<=distance) {
+          distance=hitDistance;
+          closest=point.clone();
+        }
+      }
+    }
+    return closest;
+  }
+
   function playerShot() {
     const direction = camera.getWorldDirection(new T.Vector3());
     ray.set(camera.position,direction);
     ray.far=75;
     const targets = bots.filter(bot=>bot.model.visible).flatMap(bot=>bot.hitParts);
-    const hit = ray.intersectObjects([...coverMeshes,...targets],false)[0];
-    const from = camera.localToWorld(new T.Vector3(.13,-.15,-.65));
-    trace(from,hit?.point ?? camera.position.clone().addScaledVector(direction,75),0xffec6c);
-    const bot = hit?.object.userData.bot;
+    const hit = ray.intersectObjects(targets,false)[0];
+    const aimPoint = hit?.point ?? camera.position.clone().addScaledVector(direction,75);
+    const muzzle = blaster.localToWorld(new T.Vector3(0,0,-.52));
+    const nearCover = coverImpact(camera.position,muzzle);
+    const from = nearCover ? camera.position : muzzle;
+    const sightCover = coverImpact(camera.position,aimPoint);
+    const impact = nearCover ?? coverImpact(muzzle,sightCover ?? aimPoint) ?? sightCover;
+    trace(from,impact ?? aimPoint,0xffec6c);
+    const bot = impact ? null : hit?.object.userData.bot;
     if (bot) {
       bot.hp-=hitDamage;
       bot.health.scale.x=bot.hp/maxHealth;
@@ -488,10 +515,7 @@ function setup(T) {
   }
 
   function botCanSee(from,to) {
-    const direction=to.clone().sub(from);
-    ray.far=direction.length();
-    ray.set(from,direction.normalize());
-    return ray.intersectObjects(coverMeshes,false).length===0;
+    return coverImpact(from,to)===null;
   }
 
   function end() {
