@@ -21,6 +21,7 @@ meter{width:clamp(130px,24vw,260px);height:16px;accent-color:#4bea99}
 #crosshair::before{width:14px;height:2px;top:6px;left:0}
 #crosshair::after{width:2px;height:14px;top:0;left:6px}
 #crosshair.hit{color:#ffdc55}
+#smokeView{position:absolute;inset:0;background:#a4a9ab;pointer-events:none}
 #damage{position:absolute;inset:0;box-shadow:inset 0 0 90px 20px #fa4c5b;opacity:0}
 #overlay{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:linear-gradient(125deg,#17263b8a,#24165183);overflow:auto}
 .panel{width:min(100%,520px);padding:clamp(18px,5vw,36px);border:2px solid #ffffff36;border-radius:24px;background:#182740ee;box-shadow:0 18px 70px #17183280}
@@ -35,12 +36,13 @@ a:focus-visible,button:focus-visible{outline:3px solid #76eaff;outline-offset:4p
 </head>
 <body>
 <main id="arena">
+  <div id="smokeView" hidden></div>
   <div id="hud" hidden>
     <div id="damage"></div>
     <div class="top"><span id="opponents">Противники: 3 / 3</span><span id="points">Побеждено: 0</span></div>
     <div id="crosshair"></div>
     <div class="stats"><span id="health">100 / 100 HP</span><meter id="healthBar" min="0" max="100" value="100" aria-label="Здоровье"></meter></div>
-    <div class="ammo">∞ патронов</div>
+    <div class="ammo">∞ патронов<br>G — смок · F — флешка</div>
   </div>
   <div id="overlay">
     <section class="panel">
@@ -49,6 +51,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #76eaff;outline-offset:4p
       <ul class="controls">
         <li>W A S D — движение · Пробел — прыжок</li>
         <li>Мышь — обзор · ЛКМ — стрелять · ПКМ — прицелиться</li>
+        <li>G — дымовая граната · F — флешка</li>
         <li>Esc — пауза</li>
       </ul>
       <div class="actions"><button id="play" disabled>Играть</button><a href="../../index.html">В главное меню</a></div>
@@ -68,6 +71,7 @@ const opponents = document.querySelector('#opponents');
 const points = document.querySelector('#points');
 const crosshair = document.querySelector('#crosshair');
 const damage = document.querySelector('#damage');
+const smokeView = document.querySelector('#smokeView');
 
 try {
   const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
@@ -292,6 +296,12 @@ function setup(T) {
   const ray = new T.Raycaster();
   const bots = [];
   const effects = [];
+  const grenades=[];
+  const smokeClouds=[];
+  let grenadeReadyAt=0;
+  const fuse=7;
+  const smokeDuration=12;
+  const blindDuration=5;
   const spawnPoints = [[-17,-14],[-4,-18],[8,-17],[16,-15],[17,12],[-17,13],[0,-12],[14,-3],[-13,-5],[-10,15],[9,1],[-5,0]];
   const startSpots = [[-11,13],[3,2],[13,-4]];
 
@@ -321,6 +331,9 @@ function setup(T) {
     const [x,z] = spot ?? pool[Math.floor(Math.random()*pool.length)];
     bot.model.position.set(x,0,z);
     bot.hp=maxHealth;
+    bot.blindUntil=0;
+    bot.bar.visible=true;
+    bot.health.material=material(0xa6f370);
     bot.model.visible=true;
     bot.nextShot=elapsed+1+Math.random();
     bot.goal=null;
@@ -456,6 +469,11 @@ function setup(T) {
       line.material.dispose();
     }
     effects.length=0;
+    for(const entry of [...grenades,...smokeClouds]) scene.remove(entry.mesh);
+    grenades.length=0;
+    smokeClouds.length=0;
+    grenadeReadyAt=0;
+    smokeView.hidden=true;
   }
 
   function reset() {
@@ -514,8 +532,111 @@ function setup(T) {
     recoil=.085;
   }
 
+  function smokeBlocks(from,to) {
+    const offset=to.clone().sub(from);
+    const lengthSq=offset.lengthSq();
+    return smokeClouds.some(({mesh,radius})=>{
+      const relative=mesh.position.clone().sub(from);
+      const fraction=lengthSq ? T.MathUtils.clamp(relative.dot(offset)/lengthSq,0,1) : 0;
+      return relative.addScaledVector(offset,-fraction).lengthSq()<radius*radius;
+    });
+  }
+
   function botCanSee(from,to) {
-    return coverImpact(from,to)===null;
+    return coverImpact(from,to)===null && !smokeBlocks(from,to);
+  }
+
+  function throwGrenade(type) {
+    if(elapsed<grenadeReadyAt) return;
+    grenadeReadyAt=elapsed+1;
+    const mesh=sculpt(scene,sphere,0,0,0,type==='smoke'?0x39463d:0xc2aa5f,[.12,.15,.12]);
+    const direction=camera.getWorldDirection(new T.Vector3());
+    const from=camera.position;
+    const release=from.clone().addScaledVector(direction,.43);
+    release.y-=.14;
+    mesh.position.copy(coverImpact(from,release) ? from : release);
+    const velocity=direction.multiplyScalar(12);
+    velocity.y+=4;
+    grenades.push({type,mesh,velocity,detonatesAt:elapsed+fuse});
+  }
+
+  function detonate(grenade) {
+    const position=grenade.mesh.position.clone();
+    if(grenade.type==='smoke') {
+      const radius=3;
+      const mesh=new T.Group();
+      mesh.position.copy(position);
+      mesh.position.y+=1.2;
+      for(let i=0;i<9;i++) {
+        const angle=i*Math.PI*2/8;
+        const spread=i===8?0:1.55;
+        const size=i===8?2.45:1.55;
+        const puff=sculpt(mesh,sphere,Math.cos(angle)*spread,i===8?.28:0,Math.sin(angle)*spread,
+          i%2?0xa9afb0:0xbabfc0,[size,size*.88,size]);
+        puff.castShadow=false;
+        puff.receiveShadow=false;
+      }
+      scene.add(mesh);
+      smokeClouds.push({mesh,radius,until:elapsed+smokeDuration});
+      return;
+    }
+
+    const line=new T.Mesh(sphere.clone(),new T.MeshBasicMaterial({
+      color:0xfff0a2,transparent:true,depthWrite:false
+    }));
+    line.position.copy(position);
+    line.scale.setScalar(.85);
+    scene.add(line);
+    effects.push({line,until:elapsed+.32,fade:.30});
+
+    for(const bot of bots) {
+      if(!bot.model.visible) continue;
+      const from=bot.model.position.clone().add(new T.Vector3(0,1.62,0));
+      const direction=position.clone().sub(from);
+      const forward=new T.Vector3(Math.sin(bot.model.rotation.y),0,Math.cos(bot.model.rotation.y));
+      if(direction.lengthSq()<=144 && direction.dot(forward)>=0 && botCanSee(from,position)) {
+        bot.blindUntil=elapsed+blindDuration;
+      }
+    }
+  }
+
+  function updateGrenades(dt) {
+    for(let i=grenades.length-1;i>=0;i--) {
+      const grenade=grenades[i];
+      const {mesh,velocity}=grenade;
+      const horizontal=mesh.position.clone().add(new T.Vector3(velocity.x*dt,0,velocity.z*dt));
+      if(Math.abs(horizontal.x)>edge || Math.abs(horizontal.z)>edge || coverImpact(mesh.position,horizontal)) {
+        velocity.x=0;
+        velocity.z=0;
+      } else {
+        mesh.position.copy(horizontal);
+      }
+      velocity.y-=18*dt;
+      const vertical=mesh.position.clone();
+      vertical.y=Math.max(.15,vertical.y+velocity.y*dt);
+      const impact=coverImpact(mesh.position,vertical);
+      if(impact) {
+        mesh.position.y=impact.y+(velocity.y<=0?.15:-.15);
+        velocity.y=0;
+        velocity.x=0;
+        velocity.z=0;
+      } else {
+        mesh.position.y=vertical.y;
+        if(vertical.y===.15) velocity.set(0,0,0);
+      }
+
+      if(elapsed>=grenade.detonatesAt) {
+        detonate(grenade);
+        scene.remove(mesh);
+        grenades.splice(i,1);
+      }
+    }
+    for(let i=smokeClouds.length-1;i>=0;i--) {
+      if(elapsed<smokeClouds[i].until) continue;
+      scene.remove(smokeClouds[i].mesh);
+      smokeClouds.splice(i,1);
+    }
+    smokeView.hidden=!smokeBlocks(camera.position,camera.position);
   }
 
   function end() {
@@ -545,7 +666,10 @@ function setup(T) {
       const distance=Math.hypot(player.x-pos.x,player.z-pos.z);
       const from=pos.clone().add(new T.Vector3(0,1.37,0));
       const target=camera.position;
-      const clear=distance<18 && botCanSee(from,target);
+      const blinded=elapsed<bot.blindUntil;
+      const clear=!blinded && distance<18 && botCanSee(from,target);
+      bot.bar.visible=!smokeBlocks(target,from);
+      bot.health.material=material(blinded?0xffde74:0xa6f370);
 
       if (!bot.goal || elapsed>=bot.wanderUntil || pos.distanceTo(bot.goal)<1) {
         const [x,z]=spawnPoints[Math.floor(Math.random()*spawnPoints.length)];
@@ -612,6 +736,7 @@ function setup(T) {
       playerShot();
       shotAt=elapsed+.17;
     }
+    updateGrenades(dt);
     updateBots(dt);
     hurtFlash=Math.max(0,hurtFlash-dt*1.7);
     hitFlash=Math.max(0,hitFlash-dt);
@@ -680,8 +805,12 @@ function setup(T) {
     pitch=Math.max(-1.48,Math.min(1.48,pitch-event.movementY*sensitivity));
   });
   document.addEventListener('keydown',event=>{
-    if(!playing || !['KeyW','KeyA','KeyS','KeyD','Space'].includes(event.code)) return;
+    if(!playing || !['KeyW','KeyA','KeyS','KeyD','Space','KeyG','KeyF'].includes(event.code)) return;
     event.preventDefault();
+    if(event.code==='KeyG' || event.code==='KeyF') {
+      if(!event.repeat) throwGrenade(event.code==='KeyG'?'smoke':'flash');
+      return;
+    }
     if(event.code==='Space' && !event.repeat) jump=true;
     keys.add(event.code);
   });
