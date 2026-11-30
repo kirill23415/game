@@ -168,20 +168,26 @@ function step(dt) {
     bike.y += bike.vy * dt;
   }
 
+  if (!bike.grounded) {
+    const wheelContact = axleHeight(bike.x, bike.angle);
+    if (bike.y >= wheelContact) {
+      // Resolve wheel contact before checking the head so the bike cannot sink into the snow.
+      bike.y = wheelContact;
+      bike.vy = (bike.y - y) / dt;
+      if (Math.cos(bike.angle - tangent) > 0.5) {
+        bike.grounded = true;
+        bike.angle = tangent;
+        bike.y = axleHeight(bike.x, tangent);
+        bike.vy = slope(bike.x) * bike.speed;
+        bike.spin = 0;
+      }
+    }
+  }
+
   const [headX, headY] = rotate(6, -45, bike.angle);
   if (bike.y + headY + headRadius >= ground(bike.x + headX)) {
     end(false);
     return;
-  }
-
-  const relativeAngle = bike.angle - tangent;
-  if (!bike.grounded && bike.y >= axleHeight(bike.x, bike.angle) &&
-      bike.vy >= slope(bike.x) * (bike.x - x) / dt && Math.cos(relativeAngle) > 0.5) {
-    bike.grounded = true;
-    bike.angle = tangent;
-    bike.y = axleHeight(bike.x, tangent);
-    bike.vy = slope(bike.x) * bike.speed;
-    bike.spin = 0;
   }
 
   for (const coin of coins) {
