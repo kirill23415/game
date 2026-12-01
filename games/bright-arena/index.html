@@ -24,6 +24,9 @@ meter{width:clamp(130px,24vw,260px);height:16px;accent-color:#4bea99}
 #smokeView{position:absolute;inset:0;background:#a4a9ab;pointer-events:none}
 #damage{position:absolute;inset:0;box-shadow:inset 0 0 90px 20px #fa4c5b;opacity:0}
 #overlay{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:linear-gradient(125deg,#17263b8a,#24165183);overflow:auto}
+#radar{position:absolute;top:66px;right:clamp(12px,3vw,30px);width:clamp(96px,16vw,156px);height:auto;border:1px solid #ffffff78;border-radius:12px;background:#1a2934}
+#mapChoice{display:grid;gap:7px;margin:14px 0;color:#e3efff}
+#mapSelect{width:100%;padding:.55rem;border-radius:8px;background:#203956;color:white;border:1px solid #90b4d2;font:inherit}
 .panel{width:min(100%,520px);padding:clamp(18px,5vw,36px);border:2px solid #ffffff36;border-radius:24px;background:#182740ee;box-shadow:0 18px 70px #17183280}
 h1{font-size:clamp(2rem,7vw,4rem);line-height:1;margin:0 0 12px;color:#ffe36a}
 p{font-weight:500;line-height:1.55}
@@ -40,6 +43,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #76eaff;outline-offset:4p
   <div id="hud" hidden>
     <div id="damage"></div>
     <div class="top"><span id="opponents">Противники: 3 / 3</span><span id="points">Побеждено: 0</span></div>
+    <canvas id="radar" width="160" height="160" aria-label="Мини-карта"></canvas>
     <div id="crosshair"></div>
     <div class="stats"><span id="health">100 / 100 HP</span><meter id="healthBar" min="0" max="100" value="100" aria-label="Здоровье"></meter></div>
     <div class="ammo">∞ патронов<br>G — смок · F — флешка</div>
@@ -48,6 +52,12 @@ a:focus-visible,button:focus-visible{outline:3px solid #76eaff;outline-offset:4p
     <section class="panel">
       <h1 id="title">Яркая арена</h1>
       <p id="message">Три противника на арене. Используй укрытия и следи за здоровьем.</p>
+      <label id="mapChoice">Карта
+        <select id="mapSelect">
+          <option value="fort">Песчаная крепость</option>
+          <option value="city">Городские дворы</option>
+        </select>
+      </label>
       <ul class="controls">
         <li>W A S D — движение · Пробел — прыжок</li>
         <li>Мышь — обзор · ЛКМ — стрелять · ПКМ — прицелиться</li>
@@ -71,6 +81,8 @@ const opponents = document.querySelector('#opponents');
 const points = document.querySelector('#points');
 const crosshair = document.querySelector('#crosshair');
 const damage = document.querySelector('#damage');
+const mapSelect=document.querySelector('#mapSelect');
+const radar=document.querySelector('#radar').getContext('2d');
 const smokeView = document.querySelector('#smokeView');
 
 try {
@@ -201,15 +213,35 @@ function setup(T) {
     return mesh;
   }
 
-  function rock(x,y,z,scale,color) {
+  function rock(parent,x,y,z,scale,color) {
     const mesh = new T.Mesh(new T.DodecahedronGeometry(1,0), material(color));
     mesh.position.set(x,y,z);
     mesh.scale.set(...scale);
-    scene.add(mesh);
+    parent.add(mesh);
   }
 
+  const level=new T.Group();
+  scene.add(level);
+  let currentMap=null;
+  const maps={
+    fort:{
+      ground:0xc2a57a, outside:0xbd956d, trim:0xe6c69a, wall:0xb98d5f,
+      buildings:[[-13,-7,4,5.3,12],[12,-12,6,6.2,5],[2,-3,9,3.8,2],[-7,6,4,2.4,4],[12,7,3,4.7,10],[-3,-13,4,4.6,3]],
+      crates:[[-5,12],[5,7],[15,1],[7,-9],[-8,-16],[-16,10]],
+      starts:[[-11,13],[7,2],[13,-4]],
+      spawns:[[-17,-14],[-4,-18],[8,-17],[16,-15],[17,12],[-17,13],[0,-12],[15,-4],[-8,-5],[-10,15],[9,1],[-5,0]]
+    },
+    city:{
+      ground:0xb7a58d, outside:0xb0a195, trim:0xf0cdac, wall:0xa9826c,
+      buildings:[[-12,-11,7,6,6],[9,-7,6,5.4,8],[-1,-12,7,4,2],[1,1,3,4.8,8],[-12,6,5,4.4,6],[11,12,7,5.3,4],[-5,9,2,2.2,7]],
+      crates:[[-2,5],[5,10],[14,-1],[-7,-3],[6,-15],[-15,14],[16,5]],
+      starts:[[-10,14],[6,1],[14,-5]],
+      spawns:[[-17,-17],[-4,-18],[8,-17],[16,-15],[17,12],[-17,10],[3,-12],[15,-4],[-7,-5],[-10,15],[9,1],[-5,0]]
+    }
+  };
+
   function cover(x,z,w,h,d,color,trim,kind='concrete') {
-    const base=box(scene,x,h/2,z,w,h,d,color);
+    const base=box(level,x,h/2,z,w,h,d,color);
     applySurface(base,kind,w,h,d,kind==='grass'?4:kind==='wood'?1.8:2);
     obstacles.push({x,z,w,h,d});
     coverBounds.push(new T.Box3(
@@ -217,55 +249,81 @@ function setup(T) {
       new T.Vector3(x+w/2,h,z+d/2)
     ));
     // Trim stays within the collision volume and leaves the top height unchanged.
-    const cap=box(scene,x,h-.14,z,w,.28,d,trim);
+    const cap=box(level,x,h-.14,z,w,.28,d,trim);
     cap.position.y+=.004;
     cap.scale.x+=.001;
     cap.scale.z+=.001;
     if(kind==='wood') {
       for(const sign of [-1,1]) {
         for(const y of [.23,h-.39]) {
-          const brace=box(scene,x,y,z+sign*d/2,w,.13,.025,0x765633);
+          const brace=box(level,x,y,z+sign*d/2,w,.13,.025,0x765633);
           applySurface(brace,'wood',w,.13,.025,1.8);
         }
       }
     }
   }
 
-  const grass=box(scene,0,-.26,0,45,.5,45,0x829958);
-  applySurface(grass,'grass',45,.5,45,5);
-  for(const [x,z,w,d] of [[0,13,3.8,18],[-7,4,14,3.2],[11,-8,3,14]]) {
-    const path=box(scene,x,-.009,z,w,.008,d,0xb7a783);
-    applySurface(path,'concrete',w,.008,d,4);
-    path.castShadow=false;
-  }
-  cover(0,-5,7,3.8,2.4,0x9b9e91,0x696d63);
-  cover(-12,3,5,4.4,3.4,0x58767c,0x8fa6a1,'metal');
-  cover(11,7,4.5,3.25,4,0xaa775d,0x72594d,'metal');
-  cover(12,-10,2.4,3.1,6.2,0x897c63,0xb8ab87);
-  cover(-9,-12,6,2.6,2.2,0x8c784f,0xb3a47e);
-  for (const [x,z,h] of [[-5,8,1.5],[3,8,1.65],[-4,-15,1.4],[5,-12,1.55],[17,0,1.6],[-16,-5,1.8],[5,15,1.3]]) {
-    cover(x,z,1.8,h,1.8,0xb38a58,0x806447,'wood');
-  }
-  cover(0,-22.6,46,.78,1.2,0x7d8479,0xc0ad76);
-  cover(0,22.6,46,.78,1.2,0x7d8479,0xc0ad76);
-  cover(-22.6,0,1.2,.78,44,0x7d8479,0xc0ad76);
-  cover(22.6,0,1.2,.78,44,0x7d8479,0xc0ad76);
-  const outskirts=box(scene,0,-.65,0,155,.25,155,0x748d60);
-  applySurface(outskirts,'grass',155,.25,155,7);
-  for(let i=0;i<32;i++) {
-    const angle=i*Math.PI/16;
-    const distance=28+(i%4)*2;
-    const x=Math.cos(angle)*distance, z=Math.sin(angle)*distance;
-    const trunk=new T.Mesh(new T.CylinderGeometry(.13,.25,3,7),material(0x75624d));
-    trunk.position.set(x,1.5,z);
-    scene.add(trunk);
-    for(let j=0;j<3;j++) {
-      const foliage=new T.Mesh(new T.ConeGeometry(1.7-j*.32,2.7,9),material([0x455b3b,0x516e43,0x657e4e][j]));
-      foliage.position.set(x,2.8+j*.92+(i%5)*.12,z);
-      foliage.rotation.y=i*.72+j;
-      scene.add(foliage);
+  function buildMap(id) {
+    level.traverse(node=>{
+      node.geometry?.dispose();
+      if(node.material?.map) node.material.dispose();
+    });
+    level.clear();
+    obstacles.length=0;
+    coverBounds.length=0;
+    currentMap=id;
+    const map=maps[id];
+    const urban=id==='city';
+
+    const ground=box(level,0,-.26,0,45,.5,45,map.ground);
+    applySurface(ground,'concrete',45,.5,45,urban?2.3:6);
+    const outer=box(level,0,-.65,0,155,.25,155,map.outside);
+    applySurface(outer,'concrete',155,.25,155,8);
+    const paths=urban?[[4,12,6,18],[-7,-4,5,22],[12,2,14,4]]:[[0,12,9,16],[-12,1,5,12],[5,-16,16,5]];
+    for(const [x,z,w,d] of paths) {
+      const tiles=box(level,x,-.009,z,w,.008,d,urban?0xc2b59e:0xd9bb95);
+      applySurface(tiles,'concrete',w,.008,d,urban?1.4:5);
+      tiles.castShadow=false;
     }
-    if(i%3===0) rock(x*1.65,0,z*1.65,[6,3+i%5,5],0x75837d);
+
+    map.buildings.forEach(([x,z,w,h,d],i)=>{
+      const wallColor=urban?[0xb2765e,0xc0a480,0x82948b][i%3]:map.wall;
+      cover(x,z,w,h,d,wallColor,map.trim);
+      for(const side of [-1,1]) {
+        const face=z+side*d/2;
+        if(urban) {
+          for(let offset=-w/2+.7;offset<w/2-.35;offset+=1.38) {
+            box(level,x+offset,h*.66,face,.54,.75,.023,0x554d49);
+            box(level,x+offset,h*.66-.43,face,.7,.08,.08,map.trim);
+            box(level,x+offset,h*.66,face+side*.014,.035,.68,.022,0xd3c0a3);
+          }
+        } else {
+          for(let offset=-w/2+.48;offset<w/2-.3;offset+=.91) {
+            box(level,x+offset,h-.36,face,.49,.21,.028,0x806344);
+          }
+          box(level,x,h*.43,face,w,.075,.033,0xa27b54);
+        }
+      }
+    });
+    map.crates.forEach(([x,z],i)=>{
+      cover(x,z,1.8,1.32+(i%3)*.2,1.8,0xb38a58,0x806447,'wood');
+    });
+    for(const z of [-22.6,22.6]) cover(0,z,46,2.55,1.2,map.wall,map.trim);
+    for(const x of [-22.6,22.6]) cover(x,0,1.2,2.55,44,map.wall,map.trim);
+
+    for(let i=0;i<24;i++) {
+      const angle=i*Math.PI/12;
+      const radius=29+(i%4)*2;
+      const x=Math.cos(angle)*radius,z=Math.sin(angle)*radius;
+      if(urban) {
+        const h=3+(i%5)*1.3;
+        box(level,x,h/2,z,4.1,h,4.8,[0xbeab94,0x9a8b7d,0xc5a28a][i%3]);
+        box(level,x,h-.1,z,4.28,.2,4.98,0xd2c1aa);
+      } else {
+        rock(level,x,0,z,[5,2+(i%5),5.5],[0xb08a65,0xa77b57,0xb79770][i%3]);
+      }
+    }
+    scene.updateMatrixWorld(true);
   }
 
   const blaster = new T.Group();
@@ -302,8 +360,6 @@ function setup(T) {
   const fuse=7;
   const smokeDuration=12;
   const blindDuration=5;
-  const spawnPoints = [[-17,-14],[-4,-18],[8,-17],[16,-15],[17,12],[-17,13],[0,-12],[14,-3],[-13,-5],[-10,15],[9,1],[-5,0]];
-  const startSpots = [[-11,13],[3,2],[13,-4]];
 
   function blocked(x,z,radius,feet=0) {
     return Math.abs(x)>edge-radius || Math.abs(z)>edge-radius ||
@@ -325,8 +381,8 @@ function setup(T) {
   function spawn(bot, spot) {
     const clear = ([x,z])=>!blocked(x,z,.55) && Math.hypot(x-player.x,z-player.z)>8 &&
       bots.every(other=>other===bot || !other.model.visible || Math.hypot(x-other.model.position.x,z-other.model.position.z)>3);
-    const available = spawnPoints.filter(clear);
-    const fallback = spawnPoints.filter(([x,z])=>!blocked(x,z,.55));
+    const available = maps[currentMap].spawns.filter(clear);
+    const fallback = maps[currentMap].spawns.filter(([x,z])=>!blocked(x,z,.55));
     const pool = available.length ? available : fallback;
     const [x,z] = spot ?? pool[Math.floor(Math.random()*pool.length)];
     bot.model.position.set(x,0,z);
@@ -481,7 +537,7 @@ function setup(T) {
     hp=maxHealth; score=0; elapsed=0; shotAt=0; yaw=0; pitch=0; vy=0;
     recoil=0; hurtFlash=0; hitFlash=0;
     player.set(0,0,17);
-    bots.forEach((bot,i)=>spawn(bot,startSpots[i]));
+    bots.forEach((bot,i)=>spawn(bot,maps[currentMap].starts[i]));
     updateHud();
   }
 
@@ -672,7 +728,7 @@ function setup(T) {
       bot.health.material=material(blinded?0xffde74:0xa6f370);
 
       if (!bot.goal || elapsed>=bot.wanderUntil || pos.distanceTo(bot.goal)<1) {
-        const [x,z]=spawnPoints[Math.floor(Math.random()*spawnPoints.length)];
+        const [x,z]=maps[currentMap].spawns[Math.floor(Math.random()*maps[currentMap].spawns.length)];
         bot.goal=new T.Vector3(x,0,z);
         bot.wanderUntil=elapsed+2.7;
       }
@@ -756,6 +812,30 @@ function setup(T) {
     }
   }
 
+  function drawRadar() {
+    if(!radar) return;
+    radar.clearRect(0,0,160,160);
+    radar.fillStyle=currentMap==='city'?'#3e4c54':'#5f5545';
+    radar.fillRect(6,6,148,148);
+    const project=value=>80+value*3.25;
+    radar.fillStyle='#cec5b2';
+    for(const {x,z,w,d} of obstacles) {
+      radar.fillRect(project(x-w/2),project(z-d/2),w*3.25,d*3.25);
+    }
+    radar.save();
+    radar.translate(project(player.x),project(player.z));
+    radar.rotate(-yaw);
+    radar.fillStyle='#78fbc1';
+    radar.beginPath();
+    radar.moveTo(0,-7);
+    radar.lineTo(4,5);
+    radar.lineTo(0,3);
+    radar.lineTo(-4,5);
+    radar.closePath();
+    radar.fill();
+    radar.restore();
+  }
+
   function resize() {
     renderer.setSize(arena.clientWidth,arena.clientHeight,false);
     camera.aspect=arena.clientWidth/Math.max(1,arena.clientHeight);
@@ -771,7 +851,10 @@ function setup(T) {
   }
 
   play.addEventListener('click',()=>{
-    if(!started || hp===0) reset();
+    if(!started || hp===0 || currentMap!==mapSelect.value) {
+      if(currentMap!==mapSelect.value) buildMap(mapSelect.value);
+      reset();
+    }
     started=true;
     try {
       const lock=canvas.requestPointerLock();
@@ -839,6 +922,7 @@ function setup(T) {
     if(playing) document.exitPointerLock?.();
   });
 
+  buildMap(mapSelect.value);
   reset();
   camera.position.set(0,eye,17);
   blaster.position.set(.29,-.25,-.58);
@@ -847,7 +931,10 @@ function setup(T) {
   function frame(now) {
     const dt=Math.min(.034,(now-previous)/1000);
     previous=now;
-    if(playing) step(dt);
+    if(playing) {
+      step(dt);
+      drawRadar();
+    }
     renderer.render(scene,camera);
     requestAnimationFrame(frame);
   }
