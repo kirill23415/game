@@ -12,6 +12,13 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
 h1{font-size:clamp(2rem,7vw,3.8rem);margin:.1em 0;letter-spacing:-.05em}
 a{color:#d7efe5;text-underline-offset:.2em}
 canvas{display:block;width:100%;height:auto;border-radius:16px;background:#d9e3cb}
+#view3d{height:clamp(280px,65vh,620px);touch-action:none;cursor:grab}
+#view3d:active{cursor:grabbing}
+[hidden]{display:none!important}
+nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:.6rem 0}
+nav button{padding:0 .7rem}
+#places{display:flex;flex-wrap:wrap;gap:.45rem 1rem;margin:.75rem 0;font-size:.86rem}
+#places a{white-space:nowrap}
 #status{min-height:1.55em;margin:.7rem 0;color:#d7efe5}
 .controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem}
 button{color:#163033;background:#e7edcc;border:0;border-radius:8px;min-width:44px;min-height:44px;font:700 1rem system-ui;touch-action:none;cursor:pointer}
@@ -21,7 +28,9 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffc76f;outline-offset:3p
 <body>
 <main>
 <header><h1>Казань</h1><a href="../../index.html">← В главное меню</a></header>
-<canvas width="840" height="590" aria-label="Схематичная карта Казани с Казанкой, Кремлём и улицей Баумана"></canvas>
+<nav><button id="mode" type="button" disabled>Вид сверху</button><span id="viewHelp">Мышь или свайп — обзор · Q/E — поворот</span></nav>
+<canvas id="view3d" aria-label="Прогулка по Казани от первого лица" hidden></canvas>
+<canvas id="map" width="840" height="590" aria-label="Схематичная карта Казани с Казанкой, Кремлём и улицей Баумана"></canvas>
 <p id="status" role="status">Найди шесть мест на карте. Посещено 0 из 6.</p>
 <div class="controls">
   <span>WASD или стрелки — прогулка</span>
@@ -30,10 +39,11 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffc76f;outline-offset:3p
   <button data-dir="down" aria-label="Вниз">↓</button>
   <button data-dir="right" aria-label="Вправо">→</button>
 </div>
+<div id="places" aria-label="Панорамы Google Карт"></div>
 </main>
-<script>
+<script type="module">
 'use strict';
-const canvas=document.querySelector('canvas');
+const canvas=document.querySelector('#map');
 const ctx=canvas.getContext('2d');
 const status=document.querySelector('#status');
 const {width,height}=canvas;
@@ -46,6 +56,22 @@ const places=[
   {x:555,y:106,label:'Центр семьи «Казан»',icon:'bowl',dx:16,dy:8},
   {x:359,y:421,label:'Канал Булак',icon:'pin',dx:-16,dy:8,align:'right'}
 ];
+const coordinates=[
+  '55.7983,49.1055','55.7981,49.1050','55.8031,49.1116',
+  '55.7889,49.1190','55.8157,49.1064','55.7885,49.1095'
+];
+const links=document.querySelector('#places');
+places.forEach((place,i)=>{
+  const link=document.createElement('a');
+  const url=new URL('https://www.google.com/maps/@');
+  url.search=new URLSearchParams({api:'1',map_action:'pano',viewpoint:coordinates[i]}).toString();
+  link.href=url;
+  link.target='_blank';
+  link.rel='noopener';
+  link.textContent=place.label+' ↗';
+  link.title='Панорама Google Карт';
+  links.append(link);
+});
 const visited=new Set();
 const routes=[
   [[40,279],[188,302],[303,340],[375,353],[554,346],[801,297]],
@@ -162,13 +188,151 @@ function drawPlace(p) {
   ctx.textAlign='left';
 }
 
+const view=document.querySelector('#view3d');
+const mode=document.querySelector('#mode');
+const viewHelp=document.querySelector('#viewHelp');
+let firstPerson=false;
+let yaw=Math.PI;
+let pitch=0;
+let dragging=null;
+let renderWorld=null;
+
+function setView(enabled) {
+  firstPerson=enabled;
+  view.hidden=!enabled;
+  canvas.hidden=enabled;
+  mode.textContent=enabled?'Вид сверху':'Вид от первого лица';
+  viewHelp.hidden=!enabled;
+  if(enabled)renderWorld();
+  else draw();
+}
+mode.addEventListener('click',()=>setView(!firstPerson));
+view.addEventListener('pointerdown',event=>{
+  dragging={id:event.pointerId,x:event.clientX,y:event.clientY};
+  view.setPointerCapture(event.pointerId);
+});
+view.addEventListener('pointermove',event=>{
+  if(dragging?.id!==event.pointerId)return;
+  yaw-=(event.clientX-dragging.x)*.006;
+  pitch=Math.max(-.8,Math.min(.8,pitch-(event.clientY-dragging.y)*.005));
+  dragging.x=event.clientX;
+  dragging.y=event.clientY;
+  renderWorld();
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture']) {
+  view.addEventListener(event,()=>{dragging=null;});
+}
+
+function createWorld(T) {
+  const scale=.17;
+  const scene=new T.Scene();
+  scene.background=new T.Color(0xb9d7e8);
+  scene.fog=new T.Fog(0xb9d7e8,48,124);
+  const camera=new T.PerspectiveCamera(73,1,.05,160);
+  camera.rotation.order='YXZ';
+  const renderer=new T.WebGLRenderer({canvas:view,antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.65));
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.15;
+  scene.add(new T.HemisphereLight(0xfff5e1,0x829c88,2));
+  const sun=new T.DirectionalLight(0xffe6bc,2.1);
+  sun.position.set(-20,25,-25);
+  scene.add(sun);
+  const materials=new Map();
+
+  function material(color) {
+    if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.88}));
+    return materials.get(color);
+  }
+  function model(geometry,color,x,y,z) {
+    const mesh=new T.Mesh(geometry,material(color));
+    mesh.position.set(x*scale,y,z*scale);
+    scene.add(mesh);
+    return mesh;
+  }
+  function box(x,z,w,d,h,color,base=0) {
+    return model(new T.BoxGeometry(w*scale,h,d*scale),color,x,base+h/2,z);
+  }
+  function tile(points,color,y) {
+    const shape=new T.Shape();
+    points.forEach(([x,z],i)=>i?shape.lineTo(x*scale,-z*scale):shape.moveTo(x*scale,-z*scale));
+    const mesh=model(new T.ShapeGeometry(shape),color,0,y,0);
+    mesh.rotation.x=-Math.PI/2;
+  }
+  function strip(points,color,w,y) {
+    points.slice(1).forEach(([x,z],i)=>{
+      const [a,b]=points[i];
+      const slab=box((x+a)/2,(b+z)/2,w,Math.hypot(x-a,z-b)+w*.35,.05,color,y);
+      slab.rotation.y=Math.atan2(x-a,z-b);
+    });
+  }
+  box(width/2,height/2,width,height,.3,0x91ab72,-.3);
+  tile([...north,...south.slice().reverse()],0x568b9e,.095);
+  strip([[canalX(344),344],[canalX(590),590]],0x568b9e,11,.064);
+  routes.forEach(route=>strip(route,0xdbcbab,16,.025));
+  for(const bridge of [bridgeX,westBridgeX]) {
+    const points=[[bridge(107),107],[bridge(242),242]];
+    strip(points,0xbda381,22,.12);
+    for(const side of [-1,1]) {
+      strip(points.map(([x,z])=>[x+side*10,z]),0x777e7a,1.5,.36);
+    }
+  }
+  for(const z of [413,468])box(canalX(z),z,29,12,.2,0xd1c2a4,.1);
+  for(const [x,z,w,d] of blocks) {
+    if((x+z)%3<1||Math.abs(x-canalX(z))<20||places.some(p=>Math.hypot(x-p.x,z-p.y)<30))continue;
+    const h=2.2+(x*z)%4;
+    box(x,z,w,d,h,[0xd6b897,0xd8c6a9,0xc0ad94][Math.floor(z)%3]);
+    box(x,z,w+1,d+1,.21,0x85756c,h);
+  }
+  const cream=0xf0e3c9, blue=0x218baf;
+  const tower=places[0];
+  box(tower.x,tower.y,15,13,6,cream);
+  box(tower.x,tower.y,10,9,2,cream,6);
+  model(new T.ConeGeometry(1.3,3,4),0x52654d,tower.x,9.5,tower.y).rotation.y=Math.PI/4;
+  const mosque=places[1];
+  box(mosque.x,mosque.y,18,16,3.8,cream);
+  const dome=model(new T.SphereGeometry(1.38,20,12),blue,mosque.x,4.05,mosque.y);
+  dome.scale.y=1.3;
+  for(const dx of [-11,11])for(const dz of [-9,9]) {
+    model(new T.CylinderGeometry(.31,.44,5.6,10),cream,mosque.x+dx,2.8,mosque.y+dz);
+    model(new T.ConeGeometry(.46,2,10),blue,mosque.x+dx,6.6,mosque.y+dz);
+  }
+  const bowl=places[4];
+  model(new T.CylinderGeometry(2.5,1.5,2.8,22),0x795b43,bowl.x,1.4,bowl.y);
+  model(new T.CylinderGeometry(2.6,2.6,.18,22),0xc09760,bowl.x,2.89,bowl.y);
+  for(const place of places) {
+    const marker=model(new T.OctahedronGeometry(.42),0xffbd63,place.x+4,2.2,place.y+8);
+    marker.material=marker.material.clone();
+    marker.material.emissive.setHex(0x9d6318);
+  }
+
+  function render() {
+    const w=view.clientWidth,h=view.clientHeight;
+    if(!w||!h)return;
+    const dpr=renderer.getPixelRatio();
+    if(view.width!==Math.floor(w*dpr)||view.height!==Math.floor(h*dpr)) {
+      renderer.setSize(w,h,false);
+      camera.aspect=w/h;
+      camera.updateProjectionMatrix();
+    }
+    camera.position.set(walker.x*scale,1.65,walker.y*scale);
+    camera.rotation.set(pitch,yaw+Math.PI,0,'YXZ');
+    renderer.render(scene,camera);
+  }
+  new ResizeObserver(render).observe(view);
+  return render;
+}
+
 const aliases={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right'};
 const keys=new Set();
 const touches=new Map();
 function step(dt) {
   const held=new Set([...Array.from(keys,key=>aliases[key]),...touches.values()]);
-  const dx=Number(held.has('right'))-Number(held.has('left'));
-  const dy=Number(held.has('down'))-Number(held.has('up'));
+  const strafe=Number(held.has('right'))-Number(held.has('left'));
+  const forward=Number(held.has('up'))-Number(held.has('down'));
+  if(firstPerson) yaw+=(Number(keys.has('KeyQ'))-Number(keys.has('KeyE')))*dt*1.7;
+  const dx=firstPerson?strafe*Math.cos(yaw+Math.PI)-forward*Math.sin(yaw+Math.PI):strafe;
+  const dy=firstPerson?-strafe*Math.sin(yaw+Math.PI)-forward*Math.cos(yaw+Math.PI):-forward;
   const speed=155*dt/(Math.hypot(dx,dy)||1);
   const x=Math.max(12,Math.min(width-12,walker.x+dx*speed));
   const y=Math.max(12,Math.min(height-12,walker.y+dy*speed));
@@ -183,7 +347,7 @@ function step(dt) {
 }
 
 window.addEventListener('keydown',event=>{
-  if(!aliases[event.code]||event.altKey||event.ctrlKey||event.metaKey)return;
+  if((!aliases[event.code]&&event.code!=='KeyQ'&&event.code!=='KeyE')||event.altKey||event.ctrlKey||event.metaKey)return;
   event.preventDefault();
   keys.add(event.code);
 });
@@ -202,13 +366,23 @@ let previous;
 function frame(now) {
   if(previous!==undefined && (keys.size||touches.size)) {
     step(Math.min(.035,(now-previous)/1000));
-    draw();
+    if(firstPerson)renderWorld();
+    else draw();
   }
   previous=now;
   requestAnimationFrame(frame);
 }
 draw();
 requestAnimationFrame(frame);
+try {
+  const T=await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
+  renderWorld=createWorld(T);
+  mode.disabled=false;
+  setView(true);
+} catch(error) {
+  setView(false);
+  console.error(error);
+}
 </script>
 </body>
 </html>
