@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Казань — Игры Кирилла</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0e292c;color:#f5f2e7;font:1rem system-ui,sans-serif}
+main{width:min(100%,980px);margin:auto;padding:16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(2rem,7vw,3.8rem);margin:.1em 0;letter-spacing:-.05em}
+a{color:#d7efe5;text-underline-offset:.2em}
+canvas{display:block;width:100%;height:auto;border-radius:16px;background:#d9e3cb}
+#status{min-height:1.55em;margin:.7rem 0;color:#d7efe5}
+.controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem}
+button{color:#163033;background:#e7edcc;border:0;border-radius:8px;min-width:44px;min-height:44px;font:700 1rem system-ui;touch-action:none;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:3px solid #ffc76f;outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Казань</h1><a href="../../index.html">← В главное меню</a></header>
+<canvas width="840" height="590" aria-label="Схематичная карта Казани с Казанкой, Кремлём и улицей Баумана"></canvas>
+<p id="status" role="status">Найди шесть мест на карте. Посещено 0 из 6.</p>
+<div class="controls">
+  <span>WASD или стрелки — прогулка</span>
+  <button data-dir="up" aria-label="Вверх">↑</button>
+  <button data-dir="left" aria-label="Влево">←</button>
+  <button data-dir="down" aria-label="Вниз">↓</button>
+  <button data-dir="right" aria-label="Вправо">→</button>
+</div>
+</main>
+<script>
+'use strict';
+const canvas=document.querySelector('canvas');
+const ctx=canvas.getContext('2d');
+const status=document.querySelector('#status');
+const {width,height}=canvas;
+const walker={x:390,y:481};
+const places=[
+  {x:445,y:272,label:'Казанский Кремль',icon:'tower',dx:17,dy:12},
+  {x:397,y:305,label:'Кул-Шариф',icon:'mosque',dx:-15,dy:24,align:'right'},
+  {x:503,y:209,label:'Кремлёвская набережная',icon:'pin',dx:15,dy:-12},
+  {x:457,y:416,label:'Улица Баумана',icon:'pin',dx:15,dy:8},
+  {x:555,y:106,label:'Центр семьи «Казан»',icon:'bowl',dx:16,dy:8},
+  {x:359,y:421,label:'Канал Булак',icon:'pin',dx:-16,dy:8,align:'right'}
+];
+const visited=new Set();
+const routes=[
+  [[40,279],[188,302],[303,340],[375,353],[554,346],[801,297]],
+  [[113,529],[288,476],[409,467],[588,498],[782,528]],
+  [[422,263],[439,347],[457,416],[495,505],[527,589]],
+  [[507,205],[578,257],[642,331],[686,424],[730,590]],
+  [[73,425],[232,398],[357,413],[457,416],[586,407],[758,371]],
+  [[48,73],[275,130],[447,115],[555,106],[808,81]],
+  [[530,0],[558,80],[555,106],[563,159],[585,209],[618,263]],
+  [[264,0],[274,85],[271,130],[256,181],[231,226],[202,270]]
+];
+
+function river(yBase,x) {
+  return yBase+29*Math.sin(x/142)-.044*x;
+}
+function water(x,y) {
+  const onBridge=Math.abs(x-bridgeX(y))<13||Math.abs(x-westBridgeX(y))<12;
+  if(y>river(139,x)&&y<river(206,x)&&!onBridge)return true;
+  return y>344&&Math.abs(x-canalX(y))<5&&Math.abs(y-413)>10&&Math.abs(y-468)>9;
+}
+function canalX(y){return 380-(y-344)*.31;}
+function bridgeX(y){return 560+(y-152)*.44;}
+function westBridgeX(y){return 267-(y-152)*.42;}
+function polygon(points,color) {
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.closePath();
+  ctx.fill();
+}
+function line(points,color,weight) {
+  ctx.strokeStyle=color;
+  ctx.lineWidth=weight;
+  ctx.lineJoin='round';
+  ctx.lineCap='round';
+  ctx.beginPath();
+  points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.stroke();
+}
+function circle(x,y,r,color) {
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.fill();
+}
+const north=Array.from({length:43},(_,i)=>[i*20,river(139,i*20)]);
+const south=Array.from({length:43},(_,i)=>[i*20,river(206,i*20)]);
+const blocks=[];
+for(let y=38;y<height;y+=29) {
+  for(let x=28;x<width;x+=35) {
+    if((y>river(114,x)&&y<river(226,x))||x<120||x>758||Math.hypot(x-425,y-287)<68)continue;
+    blocks.push([x+3*Math.sin(y),y,13+(x+y)%11,9+(x*y)%8]);
+  }
+}
+function draw() {
+  ctx.fillStyle='#bad0a7';
+  ctx.fillRect(0,0,width,height);
+  polygon([[68,260],[208,235],[307,280],[316,511],[214,562],[70,539]],'#a7c591');
+  polygon([[634,288],[773,248],[840,281],[840,539],[716,486]],'#a9c999');
+  for(const [x,y,w,h] of blocks) {
+    ctx.fillStyle='#a1b396';
+    ctx.fillRect(x+2,y+2,w,h);
+    ctx.fillStyle='#dbc4a4';
+    ctx.fillRect(x,y,w,h);
+  }
+  for(const route of routes) {
+    line(route,'#adbd9f',17);
+    line(route,'#f1e4c6',13);
+  }
+  polygon([...north,...south.slice().reverse()],'#679eac');
+  line(north,'#b3d4d0',3);
+  line(south,'#b3d4d0',3);
+  for(let i=0;i<22;i++) {
+    const x=(i*67)%width;
+    const y=river(160+(i%3)*13,x);
+    line([[x,y],[x+15,y+1],[x+22,y]],'#86b7bc',1.5);
+  }
+  for(const bridge of [bridgeX,westBridgeX]) {
+    const points=[[bridge(107),107],[bridge(242),242]];
+    line(points,'#344e56',21);
+    line(points,'#e1cfaa',15);
+  }
+  const canal=[[canalX(344),344],[canalX(590),590]];
+  line(canal,'#e5e0bd',18);
+  line(canal,'#6298a4',11);
+  for(const y of [413,468])line([[canalX(y)-13,y],[canalX(y)+13,y]],'#f1e4c6',11);
+  polygon([[370,297],[392,240],[442,234],[472,260],[460,320],[412,342],[379,326]],'#f2e6cb');
+  line([[370,297],[392,240],[442,234],[472,260],[460,320],[412,342],[379,326],[370,297]],'#b19670',3);
+  ctx.font='italic 22px system-ui';
+  ctx.fillStyle='#254e5c';
+  ctx.fillText('Казанка',301,179);
+  for(const p of places)drawPlace(p);
+  circle(walker.x,walker.y,10,'#fff8df');
+  circle(walker.x,walker.y,7,'#d34d48');
+  circle(walker.x-2,walker.y-2,2,'#ffd9a8');
+}
+function drawPlace(p) {
+  const {x,y}=p;
+  circle(x,y,12,visited.has(p)?'#398367':'#185f5e');
+  if(p.icon==='mosque') {
+    polygon([[x-8,y+5],[x-8,y-6],[x-6,y-6],[x-6,y+3],[x-4,y+3],[x-4,y-2],[x,y-6],[x+4,y-2],[x+4,y+3],[x+6,y+3],[x+6,y-6],[x+8,y-6],[x+8,y+5]],'#fff0cc');
+  } else if(p.icon==='tower') {
+    polygon([[x-5,y+6],[x-4,y-3],[x,y-8],[x+4,y-3],[x+5,y+6]],'#fff0cc');
+  } else if(p.icon==='bowl') {
+    polygon([[x-7,y-4],[x+7,y-4],[x+5,y+2],[x+2,y+4],[x+2,y+7],[x-2,y+7],[x-2,y+4],[x-5,y+2]],'#fff0cc');
+  } else circle(x,y,4,'#fff0cc');
+  ctx.font='700 14px system-ui';
+  ctx.textAlign=p.align||'left';
+  ctx.strokeStyle='#f8efd9';
+  ctx.lineWidth=4;
+  ctx.strokeText(p.label,x+p.dx,y+p.dy);
+  ctx.fillStyle='#193c3d';
+  ctx.fillText(p.label,x+p.dx,y+p.dy);
+  ctx.textAlign='left';
+}
+
+const aliases={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right'};
+const keys=new Set();
+const touches=new Map();
+function step(dt) {
+  const held=new Set([...Array.from(keys,key=>aliases[key]),...touches.values()]);
+  const dx=Number(held.has('right'))-Number(held.has('left'));
+  const dy=Number(held.has('down'))-Number(held.has('up'));
+  const speed=155*dt/(Math.hypot(dx,dy)||1);
+  const x=Math.max(12,Math.min(width-12,walker.x+dx*speed));
+  const y=Math.max(12,Math.min(height-12,walker.y+dy*speed));
+  if(!water(x,walker.y))walker.x=x;
+  if(!water(walker.x,y))walker.y=y;
+  for(const p of places) {
+    if(!visited.has(p)&&Math.hypot(walker.x-p.x,walker.y-p.y)<18) {
+      visited.add(p);
+      status.textContent=visited.size===places.length?'Все шесть мест найдены!':p.label+' · Посещено '+visited.size+' из '+places.length+'.';
+    }
+  }
+}
+
+window.addEventListener('keydown',event=>{
+  if(!aliases[event.code]||event.altKey||event.ctrlKey||event.metaKey)return;
+  event.preventDefault();
+  keys.add(event.code);
+});
+window.addEventListener('keyup',event=>keys.delete(event.code));
+window.addEventListener('blur',()=>{keys.clear();touches.clear();});
+for(const button of document.querySelectorAll('[data-dir]')) {
+  button.addEventListener('pointerdown',event=>{
+    button.setPointerCapture(event.pointerId);
+    touches.set(event.pointerId,button.dataset.dir);
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture']) {
+    button.addEventListener(name,event=>touches.delete(event.pointerId));
+  }
+}
+let previous;
+function frame(now) {
+  if(previous!==undefined && (keys.size||touches.size)) {
+    step(Math.min(.035,(now-previous)/1000));
+    draw();
+  }
+  previous=now;
+  requestAnimationFrame(frame);
+}
+draw();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
