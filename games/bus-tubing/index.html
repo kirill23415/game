@@ -7,15 +7,26 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#111f35;color:#eff8ff;font:1rem system-ui,sans-serif}
-main{width:min(100%,780px);margin:auto;padding:12px}
+body{overflow:hidden;padding:0}
+main{position:fixed;inset:0;isolation:isolate;background:#c0d6e5}
+header,#progress,.controls{position:absolute;z-index:2}
+header{top:max(10px,env(safe-area-inset-top));left:12px;right:12px}
+header h1,header a,#progress{background:#14253cdd;border-radius:9px;padding:.42rem .65rem}
+header a{white-space:nowrap}
+#progress{top:76px;left:12px}
+.scene{position:absolute;inset:0;overflow:hidden}
+.controls{bottom:max(10px,env(safe-area-inset-bottom));left:8px;right:8px;pointer-events:none}
+.controls button{pointer-events:auto}
+.controls span{background:#14253cdd;border-radius:8px;padding:.38rem .55rem}
+#screen{position:absolute;z-index:2;right:12px;bottom:max(74px,calc(env(safe-area-inset-bottom) + 60px));font-size:.84rem}
+@media(max-width:540px){#progress{top:100px}header h1{font-size:1.15rem}}
+@media(max-height:460px){header h1,#progress{font-size:.85rem}#progress{top:54px}.card{padding:10px}}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-size:clamp(1.35rem,5vw,2.1rem);margin:.35rem 0}
 a{color:#b9e8ff}
 #progress{margin:.5rem 0;font-weight:700}
-.scene{position:relative;overflow:hidden;border:1px solid #7691a8;border-radius:16px}
-.scene{height:clamp(280px,68vh,680px)}
 canvas{display:block;width:100%;height:100%}
-#panel{position:absolute;inset:0;display:grid;place-items:center;background:#14274280;text-align:center;padding:12px}
+#panel{position:absolute;inset:0;display:grid;place-items:center;background:#14274280;text-align:center;padding:62px 12px 72px;overflow:auto}
 #panel[hidden]{display:none}
 .card{background:#152840;padding:clamp(12px,4vw,25px);border-radius:16px;max-width:90%}
 h2,p{margin:0 0 .65rem}
@@ -36,6 +47,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #8cecfc;outline-offset:3p
     <button id="start" disabled>Прицепить тюбинг и поехать</button>
   </div></div>
 </div>
+<button id="screen" type="button" hidden>На весь экран</button>
 <div class="controls">
   <button data-side="-1" aria-label="Влево">←</button>
   <span>A / ← и D / → — рулить</span>
@@ -51,6 +63,21 @@ const status=document.querySelector('#status');
 const message=document.querySelector('#message');
 const start=document.querySelector('#start');
 const progress=document.querySelector('#progress');
+const screenButton=document.querySelector('#screen');
+const fullscreenTarget=document.querySelector('main');
+function enterFullscreen() {
+  if(!document.fullscreenElement) fullscreenTarget.requestFullscreen?.()?.catch(()=>{});
+}
+if(fullscreenTarget.requestFullscreen && document.fullscreenEnabled) {
+  screenButton.hidden=false;
+  screenButton.addEventListener('click',()=>{
+    if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+    else enterFullscreen();
+  });
+  document.addEventListener('fullscreenchange',()=>{
+    screenButton.textContent=document.fullscreenElement?'Выйти из полного экрана':'На весь экран';
+  });
+}
 const width=720;
 const finish=12400;
 const tubeRadius=22;
@@ -123,6 +150,26 @@ function createWorld(T) {
   sun.position.set(-8,13,-5);
   scene.add(sun);
 
+  const sky=mesh(scene,new T.SphereGeometry(98,24,16),new T.ShaderMaterial({
+    side:T.BackSide,depthWrite:false,
+    vertexShader:`
+      varying vec3 skyDirection;
+      void main(){
+        skyDirection=position;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+      }`,
+    fragmentShader:`
+      varying vec3 skyDirection;
+      void main(){
+        vec3 dir=normalize(skyDirection);
+        float elevation=smoothstep(-.05,.75,dir.y);
+        vec3 color=mix(vec3(.75,.84,.9),vec3(.31,.53,.73),elevation);
+        float sunlight=pow(max(0.,dot(dir,normalize(vec3(-.5,.5,-.7)))),24.);
+        gl_FragColor=vec4(color+sunlight*vec3(.24,.18,.09),1.);
+      }`
+  }),0,0,0);
+  sky.renderOrder=-10;
+
   const material=(color,roughness=.85,metalness=0)=>
     new T.MeshStandardMaterial({color,roughness,metalness});
   const snow=material(0xdce9f0);
@@ -176,6 +223,14 @@ function createWorld(T) {
   packed.needsUpdate=true;
   const trailMaterial=material(0xd2dce5,.82);
   trailMaterial.map=packed;
+  const terrainTexture=packed.clone();
+  terrainTexture.repeat.set(28,110);
+  terrainTexture.needsUpdate=true;
+  const groundMaterial=snow.clone();
+  groundMaterial.map=terrainTexture;
+  ground.material=groundMaterial;
+  trailMaterial.bumpMap=packed;
+  trailMaterial.bumpScale=.075;
 
   function ribbon(offset,halfWidth,y,surface) {
     const vertex=[],uv=[],indices=[];
@@ -198,6 +253,9 @@ function createWorld(T) {
   const tracks=material(0xa6b7c8);
   ribbon(-37,.14,.006,tracks);
   ribbon(37,.14,.006,tracks);
+  const roadside=material(0xf1f6fa);
+  ribbon(-153,.19,.015,roadside);
+  ribbon(153,.19,.015,roadside);
 
   const trees=[];
   for(let at=-170;at<finish+900;at+=112) {
@@ -268,6 +326,16 @@ function createWorld(T) {
     }
   }
 
+  for(let at=220;at<finish;at+=325) {
+    for(const side of [-1,1]) {
+      const [x,z]=position(at,side*158);
+      box(scene,rail,x,.40,z,.078,.80,.078);
+      box(scene,red,x,.62,z+.049,.085,.12,.02);
+      const drift=mesh(scene,bushGeometry,snow,x+side*.47,.11,z);
+      drift.scale.set(.55,.21,.65);
+    }
+  }
+
   const bus=new T.Group();
   scene.add(bus);
   box(bus,rubber,0,.60,0,2.22,.3,4.9);
@@ -276,6 +344,15 @@ function createWorld(T) {
   box(bus,rail,0,.72,2.58,2.34,.19,.16);
   box(bus,glass,0,1.87,2.55,1.83,.64,.035);
   box(bus,rail,0,1.16,2.56,.36,.15,.035);
+  box(bus,rubber,0,1.75,2.575,.035,.88,.025);
+  const wiper=box(bus,rubber,-.29,1.71,2.58,.59,.035,.027);
+  wiper.rotation.z=.21;
+  for(const side of [-1,1]) {
+    box(bus,rail,side*1.194,1.43,0,.026,.076,4.84);
+    box(bus,rubber,side*1.197,1.11,0,.022,.08,4.78);
+    box(bus,rubber,side*1.32,1.81,-2.14,.20,.12,.12);
+    box(bus,glass,side*1.39,1.81,-2.13,.14,.27,.11);
+  }
   for(const side of [-1,1]) {
     box(bus,red,side*.94,1.04,2.55,.26,.23,.045);
     for(let i=0;i<4;i++)box(bus,glass,side*1.2,1.85,-1.7+i*1.08,.04,.624,.84);
@@ -319,6 +396,7 @@ function createWorld(T) {
     tube.position.set(tx,0,tz);
     const wobble=mode==='playing'?Math.sin(now*.009)*.023:0;
     camera.position.set(tx,.84+wobble,tz+.08);
+    sky.position.copy(camera.position);
     camera.lookAt(tx+(bx-tx)*.58,.65,bz);
     camera.rotateZ(-lateral*.00021);
     const hitch=bus.localToWorld(new T.Vector3(0,.66,2.67));
@@ -353,6 +431,7 @@ start.addEventListener('click',()=>{
   pressed.clear();
   pointers.clear();
   begin();
+  enterFullscreen();
 });
 tubeX=center(0);
 try {
