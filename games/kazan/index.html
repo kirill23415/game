@@ -15,7 +15,9 @@ a{color:#d7efe5;text-underline-offset:.2em}
 canvas{display:block;width:100%;height:auto;border-radius:16px;background:#d9e3cb}
 #view3d{height:clamp(280px,65vh,620px);touch-action:none;cursor:grab}
 #view3d:active{cursor:grabbing}
-#district{padding:0 .7rem}
+#district,#districtMapButton{padding:0 .7rem}
+#addressReadout{padding:.52rem .7rem;background:#184246;border-radius:8px;color:#fffbef;margin:.55rem 0}
+#cityTools a{font-size:.87rem}
 #interact{padding:0 .85rem}
 #intercom{max-width:min(90vw,360px);border:1px solid #6d8d85;border-radius:16px;background:#183438;color:#f5f2e7;padding:20px}
 #intercom::backdrop{background:#071b20aa}
@@ -44,12 +46,13 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffc76f;outline-offset:3p
 <body>
 <main>
 <header><h1>Казань</h1><a href="../../index.html">← В главное меню</a></header>
-<nav><button id="district" type="button" disabled>Советский район</button><button id="cityMode" type="button">Вся Казань</button><button id="mode" type="button" disabled>Вид сверху</button><span id="viewHelp">Мышь или свайп — обзор · Q/E — поворот · Номера на 3D-домах условные</span></nav>
+<nav><button id="district" type="button" disabled>Советский район</button><button id="districtMapButton" type="button">Карта Советского района</button><button id="cityMode" type="button">Вся Казань</button><button id="mode" type="button" disabled>Вид сверху</button><span id="viewHelp">Мышь или свайп — обзор · Q/E — поворот · Номера на 3D-домах условные</span></nav>
 <div id="cityMap" aria-label="Интерактивная карта всей Казани" hidden></div>
-<div id="cityTools" hidden><button id="entrances" type="button" disabled>Показать подъезды рядом</button><span id="cityStatus" role="status">Приблизь карту, чтобы увидеть номера домов.</span></div>
+<div id="cityTools" hidden><button id="backToWalk" type="button">К прогулке</button><button id="entrances" type="button" disabled>Показать подъезды рядом</button><span id="cityStatus" role="status">Приблизь карту, чтобы увидеть номера домов.</span><a href="https://www.openstreetmap.org/relation/2133467" target="_blank" rel="noopener">Граница района · OpenStreetMap</a></div>
 <canvas id="view3d" aria-label="Прогулка по Казани от первого лица" hidden></canvas>
 <canvas id="map" width="840" height="590" aria-label="Схематичная карта Казани с Казанкой, Кремлём и улицей Баумана"></canvas>
 <p id="status" role="status">Найди шесть мест на карте. Посещено 0 из 6.</p>
+<p id="addressReadout" hidden></p>
 <button id="interact" type="button" hidden>Домофон · F</button>
 <dialog id="intercom">
   <form id="callForm">
@@ -229,6 +232,36 @@ const cityStatus=document.querySelector('#cityStatus');
 const entrances=document.querySelector('#entrances');
 const walkControls=document.querySelector('#walkControls');
 let entranceRequest=null;
+const districtMapButton=document.querySelector('#districtMapButton');
+document.querySelector('#backToWalk').addEventListener('click',()=>setCity(false));
+const districtBoundary={"type":"MultiPolygon","coordinates":[[[[49.1548234,55.8058101],[49.1676184,55.8028083],[49.1662153,55.8002009],[49.1670121,55.7947346],[49.1667645,55.7933466],[49.1628324,55.789303],[49.1617419,55.7867482],[49.1618036,55.7841107],[49.1687222,55.7767684],[49.1702242,55.7729844],[49.1698942,55.7701056],[49.168463,55.7675736],[49.1662055,55.7660688],[49.1608356,55.7639429],[49.160846,55.7630469],[49.1618788,55.7623411],[49.1637896,55.7581607],[49.1644917,55.7526422],[49.1686655,55.7533052],[49.1745438,55.756596],[49.1820193,55.7577027],[49.1855883,55.7601029],[49.1887537,55.7607313],[49.1957866,55.7567538],[49.2141015,55.757131],[49.2170951,55.7553206],[49.2185428,55.7562121],[49.2190217,55.7575159],[49.2427617,55.7581362],[49.2536425,55.7609068],[49.2529945,55.7601352],[49.2530911,55.7593263],[49.254282,55.7572315],[49.2567925,55.7548467],[49.2597215,55.7526068],[49.2642384,55.7513328],[49.2672424,55.7491167],[49.2725317,55.7482895],[49.2742376,55.7489537],[49.2748162,55.7487518],[49.2747411,55.7482687],[49.2762063,55.7478758],[49.2789905,55.7485793],[49.2849021,55.7463209],[49.2872088,55.7465685],[49.2886894,55.7460914],[49.2904382,55.7466349],[49.2919402,55.7461759],[49.2942576,55.7471059],[49.3005233,55.7467798],[49.303817,55.7444669],[49.3059199,55.7439475],[49.3060272,55.743241],[49.3040745,55.7418217],[49.3083124,55.7416345],[49.3119066,55.7400581],[49.3132262,55.7399615],[49.3132584,55.7385844],[49.3149858,55.7378958],[49.3159299,55.7368569],[49.3151789,55.7350629],[49.3154042,55.7344649],[49.319052,55.7344528],[49.3209188,55.7335407],[49.3226051,55.7340303],[49.3253355,55.7331331],[49.3301671,55.7343803],[49.3325489,55.7325318],[49.3375592,55.7330997],[49.3472366,55.7356609],[49.352601,55.73522],[49.3620961,55.7383126],[49.363405,55.7382099],[49.363423,55.7392809],[49.3639951,55.7397018],[49.3667603,55.7396006],[49.3697002,55.7405569],[49.3718183,55.739986],[49.3735215,55.7404466],[49.3736395,55.7412695],[49.3752392,55.7412457],[49.3765765,55.7424713],[49.3762604,55.7460914],[49.3780196,55.7486069],[49.3777259,55.7493051],[49.3787326,55.7495023],[49.3791883,55.7487085],[49.3801076,55.7484233],[49.381188,55.7493873],[49.3792915,55.7570775],[49.3659095,55.7593501],[49.36178,55.7608523],[49.3570029,55.7637541],[49.3398566,55.7814875],[49.3384059,55.784488],[49.3378396,55.7871801],[49.3378155,55.7894948],[49.3389293,55.794215],[49.3377024,55.7970568],[49.3361181,55.7972465],[49.3370193,55.7980456],[49.3367892,55.7985113],[49.3337654,55.7992732],[49.3325902,55.7993177],[49.3323053,55.7985514],[49.3280857,55.7988693],[49.3285066,55.8004379],[49.3360797,55.7998058],[49.3419146,55.8021787],[49.3447083,55.8059596],[49.3470219,55.8165569],[49.351691,55.8172882],[49.3608935,55.8161732],[49.3620655,55.8164895],[49.3635359,55.817878],[49.3610591,55.820291],[49.361754,55.820637],[49.3615948,55.8221699],[49.3605375,55.8237267],[49.3581639,55.8255474],[49.3588376,55.8261046],[49.3497066,55.827384],[49.3490543,55.8240701],[49.3483429,55.8241077],[49.3501201,55.8327588],[49.3501258,55.8353251],[49.3487966,55.8377446],[49.3396761,55.8450694],[49.3366735,55.8465731],[49.3301674,55.8522785],[49.3061674,55.8623524],[49.3007945,55.8662786],[49.3000488,55.8661825],[49.2996768,55.8668886],[49.2938619,55.8710906],[49.2926177,55.871465],[49.2931465,55.8717922],[49.2903145,55.8735307],[49.2872126,55.8742604],[49.2768403,55.8745352],[49.262101,55.8776658],[49.2555287,55.877865],[49.2540586,55.8771706],[49.2535647,55.8774612],[49.2538172,55.8785187],[49.2524546,55.8797284],[49.2364219,55.8849002],[49.2302582,55.8863872],[49.2288638,55.8873612],[49.2224422,55.8895953],[49.2120982,55.8960563],[49.2009336,55.8995906],[49.2065113,55.904274],[49.2076433,55.9046564],[49.2087138,55.9039711],[49.2122155,55.9043095],[49.2129489,55.9036989],[49.215564,55.9038569],[49.2190704,55.9026602],[49.2195666,55.9020808],[49.2193536,55.8999011],[49.2223226,55.8977308],[49.2286328,55.8975319],[49.2329543,55.8959983],[49.2338915,55.8967763],[49.233887,55.8976156],[49.231136,55.8994207],[49.2304684,55.9016281],[49.2296467,55.90213],[49.2294872,55.902872],[49.2268125,55.9038394],[49.2285377,55.9043677],[49.2305967,55.9036234],[49.2339793,55.8994052],[49.235442,55.8990851],[49.2363744,55.9002602],[49.2375531,55.903603],[49.2368623,55.9047805],[49.2322528,55.9055208],[49.2315918,55.9062054],[49.227429,55.9115282],[49.2298466,55.9118959],[49.2289317,55.913223],[49.2256185,55.9124975],[49.223033,55.9136555],[49.2189584,55.913302],[49.2157723,55.9143295],[49.2143321,55.9141428],[49.2130076,55.9135589],[49.21166,55.9121104],[49.2090757,55.911101],[49.2087056,55.9101459],[49.2093415,55.9082735],[49.2082625,55.9063166],[49.2069232,55.9058668],[49.2052157,55.9068426],[49.2036319,55.9064965],[49.2037366,55.9059711],[49.2063198,55.9051912],[49.2064014,55.9045541],[49.2004563,55.8996014],[49.2071921,55.8974324],[49.2051659,55.8965453],[49.2046196,55.8952905],[49.1923923,55.89508],[49.1897298,55.8932463],[49.1895745,55.891802],[49.1886831,55.8906084],[49.1904,55.889971],[49.1908876,55.8889737],[49.1891238,55.8858474],[49.1916154,55.8812485],[49.190871,55.8800041],[49.1899551,55.8796628],[49.1865871,55.8807038],[49.1851506,55.8805912],[49.1845227,55.8794619],[49.1862088,55.8765495],[49.1860396,55.8759815],[49.1798825,55.8716352],[49.1799304,55.8701919],[49.1826804,55.8682049],[49.18285,55.8652103],[49.1746044,55.8582752],[49.1690601,55.8573094],[49.1666674,55.8546908],[49.1614982,55.8537811],[49.1602925,55.8530546],[49.1599707,55.8520216],[49.160641,55.8505415],[49.1637523,55.8487065],[49.1621769,55.8438181],[49.1628385,55.8425331],[49.1666526,55.8404902],[49.1723015,55.8406283],[49.1734413,55.8396659],[49.1733058,55.8384643],[49.1712843,55.8357112],[49.1710188,55.8340944],[49.1718354,55.8332064],[49.1750811,55.8316292],[49.1755181,55.8298414],[49.17525,55.8287888],[49.1742645,55.8279198],[49.1704445,55.8263797],[49.1681445,55.8244139],[49.1686837,55.8217324],[49.1670957,55.8185892],[49.1647125,55.8164035],[49.1617568,55.8147953],[49.1604664,55.8133479],[49.1606985,55.8121825],[49.1640269,55.8108123],[49.1643611,55.8095049],[49.1626357,55.8079574],[49.1548234,55.8058101]]],[[[49.2264372,55.91849],[49.2272258,55.9182315],[49.2277703,55.9166502],[49.2291301,55.9156852],[49.2280975,55.9174874],[49.2293367,55.9172289],[49.2299187,55.9183502],[49.2309396,55.9187008],[49.2267054,55.9195571],[49.2273599,55.9185982],[49.2264372,55.91849]]],[[[49.2662841,55.885736],[49.2671041,55.8853602],[49.2665719,55.8849851],[49.2733008,55.8820329],[49.2810171,55.88182],[49.2960134,55.8909301],[49.284257,55.8967551],[49.2848488,55.8963723],[49.2820922,55.8945014],[49.2814169,55.8948166],[49.2819081,55.8943878],[49.2778585,55.8915233],[49.2765302,55.8915291],[49.2662841,55.885736]]]]};
+const districtMalls=[
+  {name:'ТЦ «МЕГА»',address:'Казань, проспект Победы, 141',coordinates:[49.2130164,55.7807875]},
+  {name:'ТЦ «Южный»',address:'Казань, проспект Победы, 91',coordinates:[49.2166868,55.769314]},
+  {name:'ТЦ «Франт»',address:'Казань, улица Юлиуса Фучика, 90',coordinates:[49.2332471,55.763549]}
+];
+let districtOverview=false;
+let cityMapReady=false;
+
+function applyCityView() {
+  if(!cityMapReady||!cityActive)return;
+  cityMap.resize();
+  for(const id of ['district-fill','district-outline','district-mall-pins','district-mall-names']) {
+    cityMap.setLayoutProperty(id,'visibility',districtOverview?'visible':'none');
+  }
+  if(districtOverview) {
+    cityMap.fitBounds([[49.1548,55.7325],[49.3813,55.9196]],{padding:25,duration:0,pitch:0,bearing:0});
+    cityStatus.textContent='Советский район. Нажми на метку торгового центра, чтобы увидеть адрес.';
+  } else {
+    cityMap.jumpTo({center:[49.119,55.796],zoom:11.2,pitch:0,bearing:0});
+    cityStatus.textContent='Приблизь карту, чтобы увидеть номера домов.';
+  }
+}
+districtMapButton.addEventListener('click',()=>{
+  districtOverview=true;
+  if(cityActive)applyCityView();
+  else openCity();
+});
 
 function setCity(active) {
   cityActive=active;
@@ -249,13 +282,21 @@ function setCity(active) {
   else draw();
 }
 
-cityMode.addEventListener('click',async()=>{
-  if(cityActive) {
+cityMode.addEventListener('click',()=>{
+  if(cityActive && !districtOverview) {
     setCity(false);
     return;
   }
+  districtOverview=false;
+  openCity();
+});
+async function openCity() {
   setCity(true);
-  if(cityMap||mapLoading)return;
+  cityMode.textContent=districtOverview?'Вся Казань':'Вернуться к прогулке';
+  if(cityMap||mapLoading) {
+    applyCityView();
+    return;
+  }
   mapLoading=true;
   try {
     const {default:MapLibre}=await import('https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/+esm');
@@ -268,6 +309,23 @@ cityMode.addEventListener('click',async()=>{
     cityMap.once('load',()=>{
       const style=cityMap.getStyle();
       const before=style.layers.find(layer=>layer.type==='symbol')?.id;
+      cityMap.addSource('sovetsky-shape',{type:'geojson',data:{type:'Feature',geometry:districtBoundary,properties:{}}});
+      cityMap.addLayer({id:'district-fill',type:'fill',source:'sovetsky-shape',paint:{'fill-color':'#17a38a','fill-opacity':.14}},before);
+      cityMap.addLayer({id:'district-outline',type:'line',source:'sovetsky-shape',paint:{'line-color':'#116959','line-width':2.5}});
+      cityMap.addSource('district-malls',{type:'geojson',data:{type:'FeatureCollection',features:districtMalls.map(mall=>({
+        type:'Feature',geometry:{type:'Point',coordinates:mall.coordinates},properties:{name:mall.name,address:mall.address}
+      }))}});
+      cityMap.addLayer({id:'district-mall-pins',type:'circle',source:'district-malls',
+        paint:{'circle-radius':6,'circle-color':'#865029','circle-stroke-color':'white','circle-stroke-width':2}});
+      cityMap.addLayer({id:'district-mall-names',type:'symbol',source:'district-malls',
+        layout:{'text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':12,'text-offset':[0,1.3]},
+        paint:{'text-color':'#472c1c','text-halo-color':'white','text-halo-width':1.4}});
+      cityMap.on('click','district-mall-pins',event=>{
+        const mall=event.features[0];
+        const node=document.createElement('div');
+        node.textContent=mall.properties.name+' · '+mall.properties.address;
+        new MapLibre.Popup().setLngLat(mall.geometry.coordinates).setDOMContent(node).addTo(cityMap);
+      });
       cityMap.addLayer({
         id:'kazan-house-numbers',type:'symbol',source:'openmaptiles','source-layer':'housenumber',
         minzoom:17,layout:{'text-field':['get','housenumber'],'text-size':12,
@@ -294,7 +352,8 @@ cityMode.addEventListener('click',async()=>{
       });
       cityMap.on('zoomend',()=>{entrances.disabled=cityMap.getZoom()<16.5||Boolean(entranceRequest);});
       entrances.disabled=cityMap.getZoom()<16.5;
-      cityStatus.textContent='Приблизь карту, чтобы увидеть номера домов.';
+      cityMapReady=true;
+      applyCityView();
     });
     cityMap.on('error',()=>{
       if(!cityMap.isStyleLoaded())cityStatus.textContent='Карта пока не загрузилась. Проверь подключение к интернету.';
@@ -308,7 +367,7 @@ cityMode.addEventListener('click',async()=>{
   } finally {
     mapLoading=false;
   }
-});
+}
 
 function entranceFeatures(elements) {
   const parentByNode=new Map();
@@ -361,6 +420,7 @@ let dragging=null;
 let renderWorld=null;
 const districtButton=document.querySelector('#district');
 const interact=document.querySelector('#interact');
+const addressReadout=document.querySelector('#addressReadout');
 const intercom=document.querySelector('#intercom');
 const callForm=document.querySelector('#callForm');
 const callStatus=document.querySelector('#callStatus');
@@ -373,6 +433,7 @@ const districtHouses=[
   {x:463,z:487,w:63,d:22,number:'34Б',floors:6}
 ];
 const districtStreet='проспект Альберта Камалеева';
+const fullAddress=number=>'Россия, Республика Татарстан, Казань, '+districtStreet+', дом '+number;
 let districtActive=false;
 let activeDoor=null;
 let callTimer=null;
@@ -387,6 +448,12 @@ function updateDoorPrompt() {
   const door=nearbyDoor();
   interact.hidden=!door;
   if(door)interact.textContent=door.open?'Подъезд открыт · F':'Домофон · F';
+  const house=districtActive&&!cityActive?districtHouses.find(house=>
+    Math.abs(walker.x-house.x)<house.w/2+9 &&
+    Math.abs(walker.y-(house.z+house.d/2))<27
+  ):null;
+  addressReadout.hidden=!house;
+  if(house)addressReadout.textContent=fullAddress(house.number);
 }
 function useIntercom() {
   const door=nearbyDoor();
@@ -394,7 +461,7 @@ function useIntercom() {
   keys.clear();
   touches.clear();
   activeDoor=door;
-  document.querySelector('#doorAddress').textContent=districtStreet+', '+door.number+' · подъезд '+door.ref;
+  document.querySelector('#doorAddress').textContent=fullAddress(door.number)+' · подъезд '+door.ref;
   flat.value='1';
   flat.disabled=false;
   callButton.disabled=false;
@@ -501,9 +568,9 @@ function createWorld(T) {
   const renderer=new T.WebGLRenderer({canvas:view,antialias:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.65));
   renderer.toneMapping=T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.15;
-  scene.add(new T.HemisphereLight(0xfff5e1,0x829c88,2));
-  const sun=new T.DirectionalLight(0xffe6bc,2.1);
+  renderer.toneMappingExposure=1.04;
+  scene.add(new T.HemisphereLight(0xfff8ea,0x778893,1.6));
+  const sun=new T.DirectionalLight(0xffedcc,2.65);
   sun.position.set(-20,25,-25);
   scene.add(sun);
   const materials=new Map();
@@ -639,19 +706,51 @@ function createWorld(T) {
 
   world=districtScene;
   box(420,425,285,225,.3,0x899877,-.3);
-  box(420,429,278,27,.05,0x666d6b);
+  box(420,429,278,27,.05,0x565e60);
+  for(const z of [414,444])box(420,z,268,1.6,.15,0x9b9d92);
+  for(let i=0;i<38;i++) {
+    const x=290+i*7;
+    const z=420+(i*19)%18;
+    const patch=box(x,z,1.5+(i*7)%7,.3+(i%3)*.23,.006,i%2?0x626968:0x505758,.051);
+    patch.rotation.y=i*.81;
+  }
   for(const z of [409,449])box(420,z,268,9,.09,0xb7b3a5);
   for(let x=307;x<537;x+=18)box(x,429,9,.52,.025,0xdedbc3,.051);
   const addressPlaques=new Map();
-  function plaque(text,x,y,z,w,h,color) {
-    if(!addressPlaques.has(text))addressPlaques.set(text,labelTexture(text,color,448));
-    const board=box(x,z,w,.16,h,0xffffff,y);
-    board.material=addressPlaques.get(text);
+  function plaque(lines,x,y,z,w,h,color) {
+    const key=lines.join(' / ');
+    if(!addressPlaques.has(key)) {
+      const art=document.createElement('canvas');
+      art.width=1024;
+      art.height=lines.length===1?184:262;
+      const brush=art.getContext('2d');
+      brush.fillStyle=color;
+      brush.fillRect(0,0,art.width,art.height);
+      brush.lineWidth=10;
+      brush.strokeStyle='#e7e8d1';
+      brush.strokeRect(12,12,1000,art.height-24);
+      brush.textAlign='center';
+      brush.textBaseline='middle';
+      brush.fillStyle='#fffcec';
+      lines.forEach((line,i)=>{
+        brush.font='bold '+(i===lines.length-1?77:56)+'px system-ui';
+        brush.fillText(line,512,art.height*(i+1)/(lines.length+1),966);
+      });
+      const texture=new T.CanvasTexture(art);
+      texture.colorSpace=T.SRGBColorSpace;
+      texture.anisotropy=Math.min(8,renderer.capabilities?.getMaxAnisotropy() || 1);
+      addressPlaques.set(key,new T.MeshBasicMaterial({map:texture,toneMapped:false}));
+    }
+    box(x,z-.12,w+.35,.2,h+.035,0x263e40,y-.015);
+    const board=model(new T.PlaneGeometry(w*scale,h),0xffffff,x,y+h/2,z);
+    board.material=addressPlaques.get(key);
+    board.renderOrder=1;
   }
   for(const house of districtHouses) {
     const {x,z,w,d,number,floors}=house;
     const front=z+d/2;
     const height=floors*1.65;
+    box(x+1.5,front+.44,w+2,1.1,.022,0x6c7367,.007);
     const wall=0xb3a38c;
     const panels=facade(floors,Number.parseInt(number,10)%3);
     const facadeBlock=(px,pz,pw,pd,ph,base=0)=>{
@@ -680,8 +779,8 @@ function createWorld(T) {
     const pane=new T.Mesh(new T.BoxGeometry(.52,.3,.085),material(0x719498));
     pane.position.set(2.875*scale,1.54,.02);
     hinge.add(pane);
-    plaque(districtStreet+', '+number,x+11,1.85,front+.49,14,.32,'#155654');
-    plaque('Подъезд 1',x,2.05,front+.58,6,.22,'#42575b');
+    plaque(['Россия, Республика Татарстан, Казань',districtStreet,'Дом '+number],x+13,1.52,front+.74,18,.62,'#125050');
+    plaque(['Подъезд 1'],x,2.02,front+3.03,7,.2,'#31474b');
     box(x+4,front+.57,1.07,.42,.34,0x303d40,1.1);
     box(x+4,front+.81,.76,.1,.086,0x4a9d8b,1.32);
     for(let row=0;row<3;row++)for(let col=-1;col<=1;col++) {
