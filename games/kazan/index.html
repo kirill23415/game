@@ -28,6 +28,7 @@ canvas{display:block;width:100%;height:auto;border-radius:16px;background:#d9e3c
 #cityMap{height:clamp(340px,68vh,680px);border-radius:16px;overflow:hidden;background:#d9e3cb;color:#163033}
 #cityMap canvas{border-radius:0}
 #cityMap button{min-width:0;min-height:0}
+.district-mall-hint{pointer-events:none}
 #cityTools{margin:.65rem 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 #cityTools button{padding:0 .7rem}
 #cityTools button:disabled{opacity:.55}
@@ -243,6 +244,7 @@ const districtMalls=[
 let districtOverview=false;
 let cityMapReady=false;
 let teleportRequest=null;
+let districtPointer=null;
 
 function insideRing(x,z,ring) {
   let inside=false;
@@ -300,13 +302,17 @@ async function teleportTo({lng,lat}) {
 
 function applyCityView() {
   if(!cityMapReady||!cityActive)return;
+  districtPointer=null;
+  cityMap.getCanvas().style.cursor=districtOverview?'crosshair':'';
+  if(districtOverview)cityMap.doubleClickZoom.disable();
+  else cityMap.doubleClickZoom.enable();
   cityMap.resize();
   for(const id of ['district-fill','district-outline','district-mall-pins','district-mall-names']) {
     cityMap.setLayoutProperty(id,'visibility',districtOverview?'visible':'none');
   }
   if(districtOverview) {
     cityMap.fitBounds([[49.1548,55.7325],[49.3813,55.9196]],{padding:25,duration:0,pitch:0,bearing:0});
-    cityStatus.textContent='Советский район. Правый клик — прогулка в выбранном месте. Левый клик по метке — адрес торгового центра.';
+    cityStatus.textContent='Советский район. Щёлкни по карте или наведи курсор и нажми E, чтобы перенестись туда.';
   } else {
     cityMap.jumpTo({center:[49.119,55.796],zoom:11.2,pitch:0,bearing:0});
     cityStatus.textContent='Приблизь карту, чтобы увидеть номера домов.';
@@ -320,6 +326,7 @@ districtMapButton.addEventListener('click',()=>{
 
 function setCity(active) {
   cityActive=active;
+  districtPointer=null;
   if(!active && teleportRequest) {
     teleportRequest.abort();
     teleportRequest=null;
@@ -379,12 +386,16 @@ async function openCity() {
       cityMap.addLayer({id:'district-mall-names',type:'symbol',source:'district-malls',
         layout:{'text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':12,'text-offset':[0,1.3]},
         paint:{'text-color':'#472c1c','text-halo-color':'white','text-halo-width':1.4}});
-      cityMap.on('click','district-mall-pins',event=>{
+      const mallHint=new MapLibre.Popup({closeButton:false,closeOnClick:false,className:'district-mall-hint',offset:10});
+      cityMap.on('mousemove','district-mall-pins',event=>{
+        if(!districtOverview)return;
         const mall=event.features[0];
+        if(!mall)return;
         const node=document.createElement('div');
         node.textContent=mall.properties.name+' · '+mall.properties.address;
-        new MapLibre.Popup().setLngLat(mall.geometry.coordinates).setDOMContent(node).addTo(cityMap);
+        mallHint.setLngLat(mall.geometry.coordinates).setDOMContent(node).addTo(cityMap);
       });
+      cityMap.on('mouseleave','district-mall-pins',()=>mallHint.remove());
       cityMap.addLayer({
         id:'kazan-house-numbers',type:'symbol',source:'openmaptiles','source-layer':'housenumber',
         minzoom:17,layout:{'text-field':['get','housenumber'],'text-size':12,
@@ -404,10 +415,18 @@ async function openCity() {
         paint:{'text-color':'#15493c','text-halo-color':'#fff','text-halo-width':1.4}
       });
       cityMap.on('click','kazan-entrance-dots',event=>{
+        if(districtOverview)return;
         const entry=event.features[0];
         const node=document.createElement('div');
         node.textContent=entry.properties.label;
         new MapLibre.Popup().setLngLat(entry.geometry.coordinates).setDOMContent(node).addTo(cityMap);
+      });
+      cityMap.on('mousemove',event=>{
+        if(cityActive&&districtOverview)districtPointer=event.point;
+      });
+      cityMap.getCanvas().addEventListener('mouseleave',()=>{districtPointer=null;mallHint.remove();});
+      cityMap.on('click',event=>{
+        if(districtOverview)teleportTo(event.lngLat);
       });
       cityMap.on('contextmenu',event=>{
         if(!districtOverview)return;
@@ -985,6 +1004,13 @@ function step(dt) {
 
 window.addEventListener('keydown',event=>{
   if(intercom.open)return;
+  if(cityActive&&districtOverview&&event.code==='KeyE'&&!event.altKey&&!event.ctrlKey&&!event.metaKey) {
+    if(districtPointer&&cityMap) {
+      event.preventDefault();
+      if(!event.repeat)teleportTo(cityMap.unproject(districtPointer));
+    }
+    return;
+  }
   if(event.code==='KeyF' && nearbyDoor()) {
     event.preventDefault();
     if(!event.repeat)useIntercom();
