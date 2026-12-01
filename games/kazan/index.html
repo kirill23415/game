@@ -15,6 +15,14 @@ a{color:#d7efe5;text-underline-offset:.2em}
 canvas{display:block;width:100%;height:auto;border-radius:16px;background:#d9e3cb}
 #view3d{height:clamp(280px,65vh,620px);touch-action:none;cursor:grab}
 #view3d:active{cursor:grabbing}
+#district{padding:0 .7rem}
+#interact{padding:0 .85rem}
+#intercom{max-width:min(90vw,360px);border:1px solid #6d8d85;border-radius:16px;background:#183438;color:#f5f2e7;padding:20px}
+#intercom::backdrop{background:#071b20aa}
+#intercom form{display:grid;gap:12px}
+#intercom input{font:inherit;width:100%;padding:.55rem;border-radius:6px;border:1px solid #9eb6af}
+#intercom footer{display:flex;gap:10px;flex-wrap:wrap}
+#intercom button{padding:0 .75rem}
 #cityMap{height:clamp(340px,68vh,680px);border-radius:16px;overflow:hidden;background:#d9e3cb;color:#163033}
 #cityMap canvas{border-radius:0}
 #cityMap button{min-width:0;min-height:0}
@@ -36,12 +44,21 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffc76f;outline-offset:3p
 <body>
 <main>
 <header><h1>Казань</h1><a href="../../index.html">← В главное меню</a></header>
-<nav><button id="cityMode" type="button">Вся Казань</button><button id="mode" type="button" disabled>Вид сверху</button><span id="viewHelp">Мышь или свайп — обзор · Q/E — поворот · Номера на 3D-домах условные</span></nav>
+<nav><button id="district" type="button" disabled>Советский район</button><button id="cityMode" type="button">Вся Казань</button><button id="mode" type="button" disabled>Вид сверху</button><span id="viewHelp">Мышь или свайп — обзор · Q/E — поворот · Номера на 3D-домах условные</span></nav>
 <div id="cityMap" aria-label="Интерактивная карта всей Казани" hidden></div>
 <div id="cityTools" hidden><button id="entrances" type="button" disabled>Показать подъезды рядом</button><span id="cityStatus" role="status">Приблизь карту, чтобы увидеть номера домов.</span></div>
 <canvas id="view3d" aria-label="Прогулка по Казани от первого лица" hidden></canvas>
 <canvas id="map" width="840" height="590" aria-label="Схематичная карта Казани с Казанкой, Кремлём и улицей Баумана"></canvas>
 <p id="status" role="status">Найди шесть мест на карте. Посещено 0 из 6.</p>
+<button id="interact" type="button" hidden>Домофон · F</button>
+<dialog id="intercom">
+  <form id="callForm">
+    <strong id="doorAddress"></strong>
+    <label>Номер игровой квартиры <input id="flat" type="text" inputmode="numeric" pattern="[0-9]{1,3}" required value="1" autocomplete="off"></label>
+    <p id="callStatus" role="status">Введите номер и нажмите «Позвонить».</p>
+    <footer><button id="call" type="submit">Позвонить</button><button id="closeCall" type="button">Закрыть</button></footer>
+  </form>
+</dialog>
 <div class="controls" id="walkControls">
   <span>WASD или стрелки — прогулка</span>
   <button data-dir="up" aria-label="Вверх">↑</button>
@@ -222,7 +239,8 @@ function setCity(active) {
   walkControls.hidden=active;
   status.hidden=active;
   cityMode.textContent=active?'Вернуться к прогулке':'Вся Казань';
-  mode.hidden=active;
+  mode.hidden=active||districtActive;
+  updateDoorPrompt();
   viewHelp.hidden=active||!firstPerson;
   view.hidden=active||!firstPerson;
   canvas.hidden=active||firstPerson;
@@ -341,6 +359,107 @@ let yaw=Math.PI;
 let pitch=0;
 let dragging=null;
 let renderWorld=null;
+const districtButton=document.querySelector('#district');
+const interact=document.querySelector('#interact');
+const intercom=document.querySelector('#intercom');
+const callForm=document.querySelector('#callForm');
+const callStatus=document.querySelector('#callStatus');
+const callButton=document.querySelector('#call');
+const flat=document.querySelector('#flat');
+const districtHouses=[
+  {x:368,z:391,w:61,d:20,number:'32',floors:6},
+  {x:463,z:391,w:64,d:21,number:'34',floors:7},
+  {x:368,z:487,w:60,d:22,number:'32А',floors:8},
+  {x:463,z:487,w:63,d:22,number:'34Б',floors:6}
+];
+const districtStreet='проспект Альберта Камалеева';
+let districtActive=false;
+let activeDoor=null;
+let callTimer=null;
+const districtDoors=[];
+const centerProgress={x:walker.x,y:walker.y,yaw:Math.PI};
+
+function nearbyDoor() {
+  if(!districtActive||cityActive||!firstPerson)return null;
+  return districtDoors.find(door=>Math.hypot(walker.x-door.x,walker.y-door.z)<14)??null;
+}
+function updateDoorPrompt() {
+  const door=nearbyDoor();
+  interact.hidden=!door;
+  if(door)interact.textContent=door.open?'Подъезд открыт · F':'Домофон · F';
+}
+function useIntercom() {
+  const door=nearbyDoor();
+  if(!door||intercom.open)return;
+  keys.clear();
+  touches.clear();
+  activeDoor=door;
+  document.querySelector('#doorAddress').textContent=districtStreet+', '+door.number+' · подъезд '+door.ref;
+  flat.value='1';
+  flat.disabled=false;
+  callButton.disabled=false;
+  callStatus.textContent=door.open?'Подъезд открыт.':'Квартира 1 отвечает на звонки в игре.';
+  intercom.showModal();
+}
+interact.addEventListener('click',useIntercom);
+document.querySelector('#closeCall').addEventListener('click',()=>intercom.close());
+intercom.addEventListener('close',()=>{
+  clearTimeout(callTimer);
+  activeDoor=null;
+});
+callForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(!activeDoor||callButton.disabled)return;
+  const door=activeDoor;
+  const answered=Number(flat.value)===1;
+  callButton.disabled=true;
+  flat.disabled=true;
+  callStatus.textContent='Вызов…';
+  callTimer=setTimeout(()=>{
+    if(activeDoor!==door)return;
+    if(answered) {
+      door.open=true;
+      door.hinge.rotation.y=-Math.PI*.52;
+      callStatus.textContent='Дверь открыта. Закрой домофон и заходи.';
+      if(firstPerson)renderWorld();
+      updateDoorPrompt();
+    } else {
+      callStatus.textContent='Квартира не ответила.';
+    }
+    flat.disabled=false;
+    callButton.disabled=false;
+  },1000);
+});
+
+districtButton.addEventListener('click',()=>{
+  if(cityActive)setCity(false);
+  if(!districtActive) {
+    Object.assign(centerProgress,{x:walker.x,y:walker.y,yaw});
+    Object.assign(walker,{x:368,y:423});
+    yaw=Math.PI;
+  } else {
+    Object.assign(walker,{x:centerProgress.x,y:centerProgress.y});
+    yaw=centerProgress.yaw;
+  }
+  pitch=0;
+  districtActive=!districtActive;
+  districtButton.textContent=districtActive?'Вернуться в центр':'Советский район';
+  mode.hidden=districtActive;
+  status.textContent=districtActive?'Игровой квартал на проспекте Альберта Камалеева. Подойди к двери и нажми F.':
+    'Посещено '+visited.size+' из '+places.length+'.';
+  setView(true);
+  updateDoorPrompt();
+});
+
+function districtBlocked(x,z) {
+  if(x<284||x>557||z<319||z>531)return true;
+  return districtHouses.some(house=>{
+    const dx=Math.abs(x-house.x);
+    const front=house.z+house.d/2;
+    if(dx>=house.w/2||z<=house.z-house.d/2||z>=front)return false;
+    return !(districtDoors.some(door=>door.house===house&&door.open&&Math.abs(x-door.x)<3.15)&&z>front-6);
+  });
+}
 
 function setView(enabled) {
   firstPerson=enabled;
@@ -373,6 +492,10 @@ function createWorld(T) {
   const scene=new T.Scene();
   scene.background=new T.Color(0xb9d7e8);
   scene.fog=new T.Fog(0xb9d7e8,48,124);
+  const centerScene=new T.Group();
+  const districtScene=new T.Group();
+  let world=centerScene;
+  scene.add(centerScene,districtScene);
   const camera=new T.PerspectiveCamera(73,1,.05,160);
   camera.rotation.order='YXZ';
   const renderer=new T.WebGLRenderer({canvas:view,antialias:true});
@@ -392,7 +515,7 @@ function createWorld(T) {
   function model(geometry,color,x,y,z) {
     const mesh=new T.Mesh(geometry,material(color));
     mesh.position.set(x*scale,y,z*scale);
-    scene.add(mesh);
+    world.add(mesh);
     return mesh;
   }
   function box(x,z,w,d,h,color,base=0) {
@@ -514,7 +637,69 @@ function createWorld(T) {
     marker.material.emissive.setHex(0x9d6318);
   }
 
+  world=districtScene;
+  box(420,425,285,225,.3,0x899877,-.3);
+  box(420,429,278,27,.05,0x666d6b);
+  for(const z of [409,449])box(420,z,268,9,.09,0xb7b3a5);
+  for(let x=307;x<537;x+=18)box(x,429,9,.52,.025,0xdedbc3,.051);
+  const addressPlaques=new Map();
+  function plaque(text,x,y,z,w,h,color) {
+    if(!addressPlaques.has(text))addressPlaques.set(text,labelTexture(text,color,448));
+    const board=box(x,z,w,.16,h,0xffffff,y);
+    board.material=addressPlaques.get(text);
+  }
+  for(const house of districtHouses) {
+    const {x,z,w,d,number,floors}=house;
+    const front=z+d/2;
+    const height=floors*1.65;
+    const wall=0xb3a38c;
+    const panels=facade(floors,Number.parseInt(number,10)%3);
+    const facadeBlock=(px,pz,pw,pd,ph,base=0)=>{
+      const block=box(px,pz,pw,pd,ph,wall,base);
+      block.material=[panels,panels,block.material,block.material,panels,panels];
+    };
+    facadeBlock(x,z-3,w,d-6,height);
+    facadeBlock(x,z+d/2-3,w,6,height-2.25,2.25);
+    for(const side of [-1,1]) {
+      box(x+side*(w+6)/4,front-3,(w-6)/2,6,2.25,wall);
+      for(let floor=1;floor<floors;floor++) {
+        const y=floor*1.65;
+        box(x+side*w*.24,front+.6,10,1.3,.16,0xb7b6ab,y);
+        box(x+side*w*.24,front+1.23,9.7,.15,.44,0x686f6e,y+.16);
+      }
+    }
+    box(x,z,w+1,d+1,.18,0x707b78,height);
+    box(x,front-4,6,8,.12,0xcac0a6);
+    box(x,front+1.4,8,2.8,.14,0x676f6a,2.22);
+    const hinge=new T.Group();
+    hinge.position.set((x-2.9)*scale,0,(front+.06)*scale);
+    world.add(hinge);
+    const doorMesh=new T.Mesh(new T.BoxGeometry(5.75*scale,2.05,.08),material(0x405554));
+    doorMesh.position.set(2.875*scale,1.025,0);
+    hinge.add(doorMesh);
+    const pane=new T.Mesh(new T.BoxGeometry(.52,.3,.085),material(0x719498));
+    pane.position.set(2.875*scale,1.54,.02);
+    hinge.add(pane);
+    plaque(districtStreet+', '+number,x+11,1.85,front+.49,14,.32,'#155654');
+    plaque('Подъезд 1',x,2.05,front+.58,6,.22,'#42575b');
+    box(x+4,front+.57,1.07,.42,.34,0x303d40,1.1);
+    box(x+4,front+.81,.76,.1,.086,0x4a9d8b,1.32);
+    for(let row=0;row<3;row++)for(let col=-1;col<=1;col++) {
+      box(x+4+col*.24,front+.81,.11,.08,.031,0xc7c8b7,1.12+row*.052);
+    }
+    districtDoors.push({house,x,z:front,number,ref:1,open:false,hinge});
+  }
+  for(let i=0;i<18;i++) {
+    const x=313+i*13;
+    const z=i%2?463:400;
+    if(districtHouses.some(h=>Math.abs(h.x-x)<h.w/2+3&&Math.abs(h.z-z)<h.d/2+4))continue;
+    model(new T.CylinderGeometry(.11,.18,2.3,8),0x6a553e,x,1.15,z);
+    model(new T.IcosahedronGeometry(1.6,1),i%2?0x587b46:0x68884b,x,2.9,z);
+  }
+
   function render() {
+    centerScene.visible=!districtActive;
+    districtScene.visible=districtActive;
     const w=view.clientWidth,h=view.clientHeight;
     if(!w||!h)return;
     const dpr=renderer.getPixelRatio();
@@ -544,8 +729,11 @@ function step(dt) {
   const speed=155*dt/(Math.hypot(dx,dy)||1);
   const x=Math.max(12,Math.min(width-12,walker.x+dx*speed));
   const y=Math.max(12,Math.min(height-12,walker.y+dy*speed));
-  if(!water(x,walker.y))walker.x=x;
-  if(!water(walker.x,y))walker.y=y;
+  const obstructed=districtActive?districtBlocked:water;
+  if(!obstructed(x,walker.y))walker.x=x;
+  if(!obstructed(walker.x,y))walker.y=y;
+  updateDoorPrompt();
+  if(districtActive)return;
   for(const p of places) {
     if(!visited.has(p)&&Math.hypot(walker.x-p.x,walker.y-p.y)<18) {
       visited.add(p);
@@ -555,6 +743,12 @@ function step(dt) {
 }
 
 window.addEventListener('keydown',event=>{
+  if(intercom.open)return;
+  if(event.code==='KeyF' && nearbyDoor()) {
+    event.preventDefault();
+    if(!event.repeat)useIntercom();
+    return;
+  }
   if(cityActive||(!aliases[event.code]&&event.code!=='KeyQ'&&event.code!=='KeyE')||event.altKey||event.ctrlKey||event.metaKey)return;
   event.preventDefault();
   keys.add(event.code);
@@ -586,6 +780,7 @@ try {
   const T=await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
   renderWorld=createWorld(T);
   mode.disabled=false;
+  districtButton.disabled=false;
   setView(true);
   if(cityActive)setCity(true);
 } catch(error) {
