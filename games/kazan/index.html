@@ -242,6 +242,61 @@ const districtMalls=[
 ];
 let districtOverview=false;
 let cityMapReady=false;
+let teleportRequest=null;
+
+function insideRing(x,z,ring) {
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++) {
+    const [a,b]=ring[i];
+    const [c,d]=ring[j];
+    if((b>z)!==(d>z) && x<(c-a)*(z-b)/(d-b)+a)inside=!inside;
+  }
+  return inside;
+}
+
+async function teleportTo({lng,lat}) {
+  if(!cityActive||!districtOverview)return;
+  if(!districtBoundary.coordinates.some(([outer,...holes])=>
+    insideRing(lng,lat,outer)&&!holes.some(hole=>insideRing(lng,lat,hole)))) {
+    cityStatus.textContent='Выбери точку внутри границы Советского района.';
+    return;
+  }
+  if(!buildTeleportScene) {
+    cityStatus.textContent='Для прогулки нужен браузер с поддержкой WebGL.';
+    return;
+  }
+
+  teleportRequest?.abort();
+  const controller=new AbortController();
+  teleportRequest=controller;
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  cityStatus.textContent='Загружаю дома и дороги вокруг выбранной точки…';
+  try {
+    const url=new URL('https://api.openstreetmap.org/api/0.6/map.json');
+    const dLat=.00145,dLng=dLat/Math.cos(lat*Math.PI/180);
+    url.searchParams.set('bbox',[lng-dLng,lat-dLat,lng+dLng,lat+dLat].map(v=>v.toFixed(5)).join(','));
+    const response=await fetch(url,{signal:controller.signal});
+    if(!response.ok)throw new Error('OpenStreetMap: '+response.status);
+    const {elements}=await response.json();
+    if(teleportRequest!==controller||!cityActive||!districtOverview)return;
+    if(!districtActive&&!teleportActive)Object.assign(centerProgress,{x:walker.x,y:walker.y,yaw});
+    buildTeleportScene(lng,lat,elements);
+    teleportActive=true;
+    districtActive=false;
+    districtButton.textContent='Советский район';
+    yaw=Math.PI;
+    pitch=0;
+    setCity(false);
+    setView(true);
+    status.textContent='Прогулка у выбранной точки · '+lat.toFixed(5)+', '+lng.toFixed(5)+' · данные OpenStreetMap';
+    updateDoorPrompt();
+  } catch(error) {
+    if(teleportRequest===controller && cityActive)cityStatus.textContent='Не удалось загрузить окрестности. Попробуй нажать ещё раз.';
+  } finally {
+    clearTimeout(timeout);
+    if(teleportRequest===controller)teleportRequest=null;
+  }
+}
 
 function applyCityView() {
   if(!cityMapReady||!cityActive)return;
@@ -251,7 +306,7 @@ function applyCityView() {
   }
   if(districtOverview) {
     cityMap.fitBounds([[49.1548,55.7325],[49.3813,55.9196]],{padding:25,duration:0,pitch:0,bearing:0});
-    cityStatus.textContent='Советский район. Нажми на метку торгового центра, чтобы увидеть адрес.';
+    cityStatus.textContent='Советский район. Правый клик — прогулка в выбранном месте. Левый клик по метке — адрес торгового центра.';
   } else {
     cityMap.jumpTo({center:[49.119,55.796],zoom:11.2,pitch:0,bearing:0});
     cityStatus.textContent='Приблизь карту, чтобы увидеть номера домов.';
@@ -265,6 +320,10 @@ districtMapButton.addEventListener('click',()=>{
 
 function setCity(active) {
   cityActive=active;
+  if(!active && teleportRequest) {
+    teleportRequest.abort();
+    teleportRequest=null;
+  }
   keys.clear();
   touches.clear();
   cityElement.hidden=!active;
@@ -350,6 +409,11 @@ async function openCity() {
         node.textContent=entry.properties.label;
         new MapLibre.Popup().setLngLat(entry.geometry.coordinates).setDOMContent(node).addTo(cityMap);
       });
+      cityMap.on('contextmenu',event=>{
+        if(!districtOverview)return;
+        event.originalEvent.preventDefault();
+        teleportTo(event.lngLat);
+      });
       cityMap.on('zoomend',()=>{entrances.disabled=cityMap.getZoom()<16.5||Boolean(entranceRequest);});
       entrances.disabled=cityMap.getZoom()<16.5;
       cityMapReady=true;
@@ -418,6 +482,15 @@ let yaw=Math.PI;
 let pitch=0;
 let dragging=null;
 let renderWorld=null;
+let teleportActive=false;
+let buildTeleportScene=null;
+let localBuildings=[];
+const localOrigin={x:420,z:425};
+function teleportBlocked(x,z) {
+  return Math.abs(x-localOrigin.x)>870||Math.abs(z-localOrigin.z)>870||
+    localBuildings.some(({ring,minX,maxX,minZ,maxZ})=>
+      x>minX&&x<maxX&&z>minZ&&z<maxZ&&insideRing(x,z,ring));
+}
 const districtButton=document.querySelector('#district');
 const interact=document.querySelector('#interact');
 const addressReadout=document.querySelector('#addressReadout');
@@ -501,7 +574,8 @@ callForm.addEventListener('submit',event=>{
 districtButton.addEventListener('click',()=>{
   if(cityActive)setCity(false);
   if(!districtActive) {
-    Object.assign(centerProgress,{x:walker.x,y:walker.y,yaw});
+    if(!teleportActive)Object.assign(centerProgress,{x:walker.x,y:walker.y,yaw});
+    teleportActive=false;
     Object.assign(walker,{x:368,y:423});
     yaw=Math.PI;
   } else {
@@ -532,12 +606,23 @@ function setView(enabled) {
   firstPerson=enabled;
   view.hidden=!enabled;
   canvas.hidden=enabled;
-  mode.textContent=enabled?'Вид сверху':'Вид от первого лица';
+  mode.textContent=teleportActive?'Вернуться в центр':enabled?'Вид сверху':'Вид от первого лица';
   viewHelp.hidden=!enabled;
   if(enabled)renderWorld();
   else draw();
 }
-mode.addEventListener('click',()=>setView(!firstPerson));
+mode.addEventListener('click',()=>{
+  if(teleportActive) {
+    teleportActive=false;
+    Object.assign(walker,{x:centerProgress.x,y:centerProgress.y});
+    yaw=centerProgress.yaw;
+    pitch=0;
+    status.textContent='Посещено '+visited.size+' из '+places.length+'.';
+    setView(true);
+    return;
+  }
+  setView(!firstPerson);
+});
 view.addEventListener('pointerdown',event=>{
   dragging={id:event.pointerId,x:event.clientX,y:event.clientY};
   view.setPointerCapture(event.pointerId);
@@ -562,7 +647,8 @@ function createWorld(T) {
   const centerScene=new T.Group();
   const districtScene=new T.Group();
   let world=centerScene;
-  scene.add(centerScene,districtScene);
+  const teleportScene=new T.Group();
+  scene.add(centerScene,districtScene,teleportScene);
   const camera=new T.PerspectiveCamera(73,1,.05,160);
   camera.rotation.order='YXZ';
   const renderer=new T.WebGLRenderer({canvas:view,antialias:true});
@@ -796,9 +882,65 @@ function createWorld(T) {
     model(new T.IcosahedronGeometry(1.6,1),i%2?0x587b46:0x68884b,x,2.9,z);
   }
 
+  buildTeleportScene=(lng,lat,elements)=>{
+    teleportScene.traverse(object=>object.geometry?.dispose());
+    teleportScene.clear();
+    localBuildings=[];
+    world=teleportScene;
+    box(localOrigin.x,localOrigin.z,1900,1900,.3,0x9ca488,-.3);
+    const lonScale=111320*Math.cos(lat*Math.PI/180)/scale;
+    const latScale=111320/scale;
+    const nodes=new Map();
+    for(const entry of elements) {
+      if(entry.type==='node')nodes.set(entry.id,[
+        localOrigin.x+(entry.lon-lng)*lonScale,localOrigin.z+(lat-entry.lat)*latScale
+      ]);
+    }
+    for(const entry of elements) {
+      if(entry.type!=='way'||!entry.tags)continue;
+      const tags=entry.tags;
+      if(!tags.building&&!tags.highway)continue;
+      const points=entry.nodes.map(id=>nodes.get(id));
+      if(points.length<2||points.some(point=>!point))continue;
+      if(tags.building&&points.length>=4&&entry.nodes[0]===entry.nodes.at(-1)) {
+        const height=Number.parseFloat(tags.height)||Number.parseFloat(tags['building:levels'])*3||6;
+        const shape=new T.Shape();
+        for(const [i,[x,z]] of points.entries()) {
+          if(i)shape.lineTo(x*scale,-z*scale);
+          else shape.moveTo(x*scale,-z*scale);
+        }
+        const geom=new T.ExtrudeGeometry(shape,{depth:Math.max(3,Math.min(95,height)),bevelEnabled:false});
+        const house=model(geom,[0xc5b69d,0xc0ad98,0xb1b5b4][entry.id%3],0,0,0);
+        house.rotation.x=-Math.PI/2;
+        const xs=points.map(point=>point[0]),zs=points.map(point=>point[1]);
+        localBuildings.push({ring:points,minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)});
+      } else if(tags.highway) {
+        const narrow=['footway','path','steps','cycleway'].includes(tags.highway);
+        const large=['primary','secondary','trunk','motorway'].includes(tags.highway);
+        strip(points,narrow?0xc0b89f:0x727975,narrow?9:large?46:27,narrow?.04:.01);
+      }
+    }
+    world=centerScene;
+    walker.x=localOrigin.x;
+    walker.y=localOrigin.z;
+    if(teleportBlocked(walker.x,walker.y)) {
+      outer:for(let radius=5;radius<=190;radius+=5) {
+        for(let angle=0;angle<Math.PI*2;angle+=Math.PI/8) {
+          const x=localOrigin.x+Math.cos(angle)*radius;
+          const z=localOrigin.z+Math.sin(angle)*radius;
+          if(!teleportBlocked(x,z)) {
+            Object.assign(walker,{x,y:z});
+            break outer;
+          }
+        }
+      }
+    }
+  };
+
   function render() {
-    centerScene.visible=!districtActive;
+    centerScene.visible=!districtActive&&!teleportActive;
     districtScene.visible=districtActive;
+    teleportScene.visible=teleportActive;
     const w=view.clientWidth,h=view.clientHeight;
     if(!w||!h)return;
     const dpr=renderer.getPixelRatio();
@@ -826,13 +968,13 @@ function step(dt) {
   const dx=firstPerson?strafe*Math.cos(yaw+Math.PI)-forward*Math.sin(yaw+Math.PI):strafe;
   const dy=firstPerson?-strafe*Math.sin(yaw+Math.PI)-forward*Math.cos(yaw+Math.PI):-forward;
   const speed=155*dt/(Math.hypot(dx,dy)||1);
-  const x=Math.max(12,Math.min(width-12,walker.x+dx*speed));
-  const y=Math.max(12,Math.min(height-12,walker.y+dy*speed));
-  const obstructed=districtActive?districtBlocked:water;
+  const x=teleportActive?walker.x+dx*speed:Math.max(12,Math.min(width-12,walker.x+dx*speed));
+  const y=teleportActive?walker.y+dy*speed:Math.max(12,Math.min(height-12,walker.y+dy*speed));
+  const obstructed=teleportActive?teleportBlocked:districtActive?districtBlocked:water;
   if(!obstructed(x,walker.y))walker.x=x;
   if(!obstructed(walker.x,y))walker.y=y;
   updateDoorPrompt();
-  if(districtActive)return;
+  if(districtActive||teleportActive)return;
   for(const p of places) {
     if(!visited.has(p)&&Math.hypot(walker.x-p.x,walker.y-p.y)<18) {
       visited.add(p);
