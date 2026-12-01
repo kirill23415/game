@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Казань — Игры Кирилла</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0e292c;color:#f5f2e7;font:1rem system-ui,sans-serif}
@@ -14,6 +15,13 @@ a{color:#d7efe5;text-underline-offset:.2em}
 canvas{display:block;width:100%;height:auto;border-radius:16px;background:#d9e3cb}
 #view3d{height:clamp(280px,65vh,620px);touch-action:none;cursor:grab}
 #view3d:active{cursor:grabbing}
+#cityMap{height:clamp(340px,68vh,680px);border-radius:16px;overflow:hidden;background:#d9e3cb;color:#163033}
+#cityMap canvas{border-radius:0}
+#cityMap button{min-width:0;min-height:0}
+#cityTools{margin:.65rem 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#cityTools button{padding:0 .7rem}
+#cityTools button:disabled{opacity:.55}
+.maplibregl-popup-content{font:600 .9rem system-ui;color:#162c30}
 [hidden]{display:none!important}
 nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:.6rem 0}
 nav button{padding:0 .7rem}
@@ -28,11 +36,13 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffc76f;outline-offset:3p
 <body>
 <main>
 <header><h1>Казань</h1><a href="../../index.html">← В главное меню</a></header>
-<nav><button id="mode" type="button" disabled>Вид сверху</button><span id="viewHelp">Мышь или свайп — обзор · Q/E — поворот</span></nav>
+<nav><button id="cityMode" type="button">Вся Казань</button><button id="mode" type="button" disabled>Вид сверху</button><span id="viewHelp">Мышь или свайп — обзор · Q/E — поворот · Номера на 3D-домах условные</span></nav>
+<div id="cityMap" aria-label="Интерактивная карта всей Казани" hidden></div>
+<div id="cityTools" hidden><button id="entrances" type="button" disabled>Показать подъезды рядом</button><span id="cityStatus" role="status">Приблизь карту, чтобы увидеть номера домов.</span></div>
 <canvas id="view3d" aria-label="Прогулка по Казани от первого лица" hidden></canvas>
 <canvas id="map" width="840" height="590" aria-label="Схематичная карта Казани с Казанкой, Кремлём и улицей Баумана"></canvas>
 <p id="status" role="status">Найди шесть мест на карте. Посещено 0 из 6.</p>
-<div class="controls">
+<div class="controls" id="walkControls">
   <span>WASD или стрелки — прогулка</span>
   <button data-dir="up" aria-label="Вверх">↑</button>
   <button data-dir="left" aria-label="Влево">←</button>
@@ -192,6 +202,141 @@ const view=document.querySelector('#view3d');
 const mode=document.querySelector('#mode');
 const viewHelp=document.querySelector('#viewHelp');
 let firstPerson=false;
+let cityActive=false;
+let cityMap=null;
+let mapLoading=false;
+const cityMode=document.querySelector('#cityMode');
+const cityElement=document.querySelector('#cityMap');
+const cityTools=document.querySelector('#cityTools');
+const cityStatus=document.querySelector('#cityStatus');
+const entrances=document.querySelector('#entrances');
+const walkControls=document.querySelector('#walkControls');
+let entranceRequest=null;
+
+function setCity(active) {
+  cityActive=active;
+  keys.clear();
+  touches.clear();
+  cityElement.hidden=!active;
+  cityTools.hidden=!active;
+  walkControls.hidden=active;
+  status.hidden=active;
+  cityMode.textContent=active?'Вернуться к прогулке':'Вся Казань';
+  mode.hidden=active;
+  viewHelp.hidden=active||!firstPerson;
+  view.hidden=active||!firstPerson;
+  canvas.hidden=active||firstPerson;
+  if(active)cityMap?.resize();
+  else if(firstPerson)renderWorld();
+  else draw();
+}
+
+cityMode.addEventListener('click',async()=>{
+  if(cityActive) {
+    setCity(false);
+    return;
+  }
+  setCity(true);
+  if(cityMap||mapLoading)return;
+  mapLoading=true;
+  try {
+    const {default:MapLibre}=await import('https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/+esm');
+    cityMap=new MapLibre.Map({
+      container:cityElement,style:'https://tiles.openfreemap.org/styles/liberty',
+      center:[49.119,55.796],zoom:11.2,maxPitch:75
+    });
+    cityMap.addControl(new MapLibre.NavigationControl({visualizePitch:true}),'top-right');
+    cityMap.addControl(new MapLibre.ScaleControl({unit:'metric'}));
+    cityMap.once('load',()=>{
+      const style=cityMap.getStyle();
+      const before=style.layers.find(layer=>layer.type==='symbol')?.id;
+      cityMap.addLayer({
+        id:'kazan-house-numbers',type:'symbol',source:'openmaptiles','source-layer':'housenumber',
+        minzoom:17,layout:{'text-field':['get','housenumber'],'text-size':12,
+          'text-font':['Noto Sans Regular']},
+        paint:{'text-color':'#263237','text-halo-color':'#fff8e9','text-halo-width':1.4}
+      },before);
+      cityMap.addSource('kazan-entrances',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+      cityMap.addLayer({
+        id:'kazan-entrance-dots',type:'circle',source:'kazan-entrances',minzoom:16.5,
+        paint:{'circle-radius':5,'circle-color':'#216c61','circle-stroke-width':1.5,'circle-stroke-color':'#fff'}
+      });
+      cityMap.addLayer({
+        id:'kazan-entrance-labels',type:'symbol',source:'kazan-entrances',minzoom:17,
+        filter:['!=',['get','ref'],''],
+        layout:{'text-field':['concat','Подъезд ',['get','ref']],'text-size':11,
+          'text-font':['Noto Sans Regular'],'text-offset':[0,-1.15]},
+        paint:{'text-color':'#15493c','text-halo-color':'#fff','text-halo-width':1.4}
+      });
+      cityMap.on('click','kazan-entrance-dots',event=>{
+        const entry=event.features[0];
+        const node=document.createElement('div');
+        node.textContent=entry.properties.label;
+        new MapLibre.Popup().setLngLat(entry.geometry.coordinates).setDOMContent(node).addTo(cityMap);
+      });
+      cityMap.on('zoomend',()=>{entrances.disabled=cityMap.getZoom()<16.5||Boolean(entranceRequest);});
+      entrances.disabled=cityMap.getZoom()<16.5;
+      cityStatus.textContent='Приблизь карту, чтобы увидеть номера домов.';
+    });
+    cityMap.on('error',()=>{
+      if(!cityMap.isStyleLoaded())cityStatus.textContent='Карта пока не загрузилась. Проверь подключение к интернету.';
+    });
+    cityMap.resize();
+  } catch(error) {
+    cityMap?.remove();
+    cityMap=null;
+    cityStatus.textContent='Не удалось открыть карту. Вернись к прогулке и попробуй снова.';
+    console.error(error);
+  } finally {
+    mapLoading=false;
+  }
+});
+
+function entranceFeatures(elements) {
+  const parentByNode=new Map();
+  for(const entry of elements) {
+    const tags=entry.tags||{};
+    if(entry.type!=='way'||!tags.building||!tags['addr:housenumber'])continue;
+    for(const node of entry.nodes||[])parentByNode.set(node,tags);
+  }
+  return elements.filter(entry=>entry.type==='node'&&entry.tags?.entrance&&entry.tags.entrance!=='no').map(entry=>{
+    const ref=entry.tags.ref||entry.tags['entrance:ref']||'';
+    const parent=parentByNode.get(entry.id)||{};
+    const street=entry.tags['addr:street']||parent['addr:street']||'';
+    const number=entry.tags['addr:housenumber']||parent['addr:housenumber']||'';
+    const address=[street,number].filter(Boolean).join(', ');
+    return {
+      type:'Feature',geometry:{type:'Point',coordinates:[entry.lon,entry.lat]},
+      properties:{ref,label:(ref?'Подъезд '+ref:'Вход · номер не указан')+(address?' · '+address:'')}
+    };
+  });
+}
+entrances.addEventListener('click',async()=>{
+  if(!cityMap||cityMap.getZoom()<16.5||entranceRequest)return;
+  entrances.disabled=true;
+  entranceRequest=new AbortController();
+  const timeout=setTimeout(()=>entranceRequest?.abort(),9000);
+  try {
+    const location=cityMap.getCenter();
+    const bounds=cityMap.getBounds();
+    const bbox=[Math.max(bounds.getWest(),location.lng-.002),Math.max(bounds.getSouth(),location.lat-.0013),
+      Math.min(bounds.getEast(),location.lng+.002),Math.min(bounds.getNorth(),location.lat+.0013)];
+    const url=new URL('https://api.openstreetmap.org/api/0.6/map.json');
+    url.searchParams.set('bbox',bbox.map(value=>value.toFixed(5)).join(','));
+    cityStatus.textContent='Загружаю входы в здания на этом участке…';
+    const response=await fetch(url,{signal:entranceRequest.signal});
+    if(!response.ok)throw new Error('OpenStreetMap: '+response.status);
+    const features=entranceFeatures((await response.json()).elements);
+    cityMap.getSource('kazan-entrances').setData({type:'FeatureCollection',features});
+    cityStatus.textContent=features.length?'Входы на карте: '+features.length+'. Нажми на точку, чтобы посмотреть данные.':'На этом участке в OpenStreetMap пока нет отмеченных входов.';
+  } catch(error) {
+    cityStatus.textContent='Входы сейчас не загрузились. Попробуй ещё раз.';
+  } finally {
+    clearTimeout(timeout);
+    entranceRequest=null;
+    entrances.disabled=cityMap.getZoom()<16.5;
+  }
+});
 let yaw=Math.PI;
 let pitch=0;
 let dragging=null;
@@ -278,10 +423,73 @@ function createWorld(T) {
     }
   }
   for(const z of [413,468])box(canalX(z),z,29,12,.2,0xd1c2a4,.1);
+  const facadeSurfaces=new Map();
+  function labelTexture(text,background='#135a59',wide=192) {
+    const art=document.createElement('canvas');
+    art.width=wide;
+    art.height=64;
+    const brush=art.getContext('2d');
+    brush.fillStyle=background;
+    brush.fillRect(0,0,wide,64);
+    brush.strokeStyle='#e6e1ba';
+    brush.lineWidth=4;
+    brush.strokeRect(4,4,wide-8,56);
+    brush.fillStyle='#fffbef';
+    brush.font='bold 31px system-ui';
+    brush.textAlign='center';
+    brush.textBaseline='middle';
+    brush.fillText(text,wide/2,32,wide-14);
+    const texture=new T.CanvasTexture(art);
+    texture.colorSpace=T.SRGBColorSpace;
+    return new T.MeshBasicMaterial({map:texture});
+  }
+  function facade(floors,palette) {
+    const key=floors+':'+palette;
+    if(facadeSurfaces.has(key))return facadeSurfaces.get(key);
+    const art=document.createElement('canvas');
+    art.width=256;
+    art.height=128*floors;
+    const brush=art.getContext('2d');
+    brush.fillStyle=['#cfad90','#d4c2a8','#bdab9a'][palette];
+    brush.fillRect(0,0,art.width,art.height);
+    for(let floor=0;floor<floors;floor++) {
+      const y=floor*128;
+      brush.fillStyle='#b8aa94';
+      brush.fillRect(0,y+115,256,7);
+      for(const x of [35,107,179]) {
+        brush.fillStyle='#ead8bf';
+        brush.fillRect(x-4,y+23,48,70);
+        brush.fillStyle='#435d66';
+        brush.fillRect(x,y+27,40,61);
+        brush.fillStyle='#6c8891';
+        brush.fillRect(x+4,y+31,31,12);
+        brush.fillStyle='#c2baa7';
+        brush.fillRect(x+18,y+28,3,59);
+        brush.fillRect(x,y+56,40,3);
+      }
+    }
+    const texture=new T.CanvasTexture(art);
+    texture.colorSpace=T.SRGBColorSpace;
+    const surface=new T.MeshStandardMaterial({map:texture,roughness:.82});
+    facadeSurfaces.set(key,surface);
+    return surface;
+  }
+  const entrancePlaque=labelTexture('Подъезд 1','#374c56');
+  let houseNumber=0;
   for(const [x,z,w,d] of blocks) {
     if((x+z)%3<1||Math.abs(x-canalX(z))<20||places.some(p=>Math.hypot(x-p.x,z-p.y)<30))continue;
     const h=2.2+(x*z)%4;
-    box(x,z,w,d,h,[0xd6b897,0xd8c6a9,0xc0ad94][Math.floor(z)%3]);
+    const palette=Math.floor(z)%3;
+    const base=box(x,z,w,d,h,[0xd6b897,0xd8c6a9,0xc0ad94][palette]);
+    const walls=facade(Math.max(2,Math.round(h/1.65)),palette);
+    base.material=[walls,walls,base.material,base.material,walls,walls];
+    const front=z+d/2;
+    box(x,front,6,.24,1.52,0x485b58);
+    box(x,front+.55,8,2,.14,0x7d7770,1.48);
+    const plate=box(x+4.4,front+.13,3.8,.05,.22,0xe5e8d1,1.43);
+    plate.material=entrancePlaque;
+    const sign=box(x-4.1,front+.14,2.85,.05,.26,0xe5e8d1,1.55);
+    sign.material=labelTexture(String(++houseNumber),'#135a59',96);
     box(x,z,w+1,d+1,.21,0x85756c,h);
   }
   const cream=0xf0e3c9, blue=0x218baf;
@@ -347,7 +555,7 @@ function step(dt) {
 }
 
 window.addEventListener('keydown',event=>{
-  if((!aliases[event.code]&&event.code!=='KeyQ'&&event.code!=='KeyE')||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(cityActive||(!aliases[event.code]&&event.code!=='KeyQ'&&event.code!=='KeyE')||event.altKey||event.ctrlKey||event.metaKey)return;
   event.preventDefault();
   keys.add(event.code);
 });
@@ -364,7 +572,7 @@ for(const button of document.querySelectorAll('[data-dir]')) {
 }
 let previous;
 function frame(now) {
-  if(previous!==undefined && (keys.size||touches.size)) {
+  if(!cityActive && previous!==undefined && (keys.size||touches.size)) {
     step(Math.min(.035,(now-previous)/1000));
     if(firstPerson)renderWorld();
     else draw();
@@ -379,6 +587,7 @@ try {
   renderWorld=createWorld(T);
   mode.disabled=false;
   setView(true);
+  if(cityActive)setCity(true);
 } catch(error) {
   setView(false);
   console.error(error);
