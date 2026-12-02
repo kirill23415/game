@@ -314,14 +314,14 @@ const shimmer=[];
 /* ================= рыбы ================= */
 // spawn — как часто попадается; bite — шанс клюнуть; diff — сложность вываживания; beh — характер движения
 const SPECIES=[
-  {id:'gudgeon',name:'Пескарь',fem:false,spawn:20,bite:.8, diff:.12,beh:'smooth', w:[.02,.08],col:'#a89f84',fin:'#8f8466',spots:true,deep:-.5,shape:.27},
-  {id:'roach',  name:'Плотва', fem:true, spawn:18,bite:.7, diff:.24,beh:'mixed',  w:[.1,.35], col:'#b4b9c0',fin:'#c0503a',deep:-.3,shape:.34},
-  {id:'crucian',name:'Карась', fem:false,spawn:15,bite:.55,diff:.32,beh:'floater',w:[.2,.8],  col:'#c7a64e',fin:'#a8823a',deep:-.1,shape:.5},
-  {id:'perch',  name:'Окунь',  fem:false,spawn:15,bite:.62,diff:.42,beh:'dart',   w:[.15,.7], col:'#8fa05a',fin:'#d0643a',stripes:true,deep:0,shape:.36},
-  {id:'bream',  name:'Лещ',    fem:false,spawn:10,bite:.5, diff:.54,beh:'sinker', w:[.6,2.2], col:'#b49a64',fin:'#8a7a5a',deep:.4,shape:.52},
-  {id:'chub',   name:'Голавль',fem:false,spawn:8, bite:.42,diff:.66,beh:'dart',   w:[.4,1.8], col:'#9aa0a6',fin:'#c25a3a',deep:.1,shape:.3},
-  {id:'zander', name:'Судак',  fem:false,spawn:7, bite:.37,diff:.78,beh:'mixed',  w:[.8,3.5], col:'#9a9e86',fin:'#7a7a62',stripes:true,deep:.5,shape:.24},
-  {id:'pike',   name:'Щука',   fem:true, spawn:5, bite:.32,diff:.9, beh:'dart',   w:[1.2,4.8],col:'#6f8050',fin:'#9a7a4a',spots:true,deep:.6,shape:.2},
+  {id:'gudgeon',name:'Пескарь',fem:false,spawn:20,bite:.90, diff:.12,beh:'smooth', w:[.02,.08],col:'#a89f84',fin:'#8f8466',spots:true,deep:-.5,shape:.27},
+  {id:'roach',  name:'Плотва', fem:true, spawn:18,bite:.85, diff:.24,beh:'mixed',  w:[.1,.35], col:'#b4b9c0',fin:'#c0503a',deep:-.3,shape:.34},
+  {id:'crucian',name:'Карась', fem:false,spawn:15,bite:.775,diff:.32,beh:'floater',w:[.2,.8],  col:'#c7a64e',fin:'#a8823a',deep:-.1,shape:.5},
+  {id:'perch',  name:'Окунь',  fem:false,spawn:15,bite:.81,diff:.42,beh:'dart',   w:[.15,.7], col:'#8fa05a',fin:'#d0643a',stripes:true,deep:0,shape:.36},
+  {id:'bream',  name:'Лещ',    fem:false,spawn:10,bite:.75, diff:.54,beh:'sinker', w:[.6,2.2], col:'#b49a64',fin:'#8a7a5a',deep:.4,shape:.52},
+  {id:'chub',   name:'Голавль',fem:false,spawn:8, bite:.71,diff:.66,beh:'dart',   w:[.4,1.8], col:'#9aa0a6',fin:'#c25a3a',deep:.1,shape:.3},
+  {id:'zander', name:'Судак',  fem:false,spawn:7, bite:.685,diff:.78,beh:'mixed',  w:[.8,3.5], col:'#9a9e86',fin:'#7a7a62',stripes:true,deep:.5,shape:.24},
+  {id:'pike',   name:'Щука',   fem:true, spawn:5, bite:.66,diff:.9, beh:'dart',   w:[1.2,4.8],col:'#6f8050',fin:'#9a7a4a',spots:true,deep:.6,shape:.2},
 ];
 const fishFood=sp=>Math.round((14+sp.diff*42)/1.5);
 const fishCook=sp=>clamp(20+sp.diff*26+rand(-4,6),20,50);
@@ -862,7 +862,7 @@ function updateAmbience(dt){
 function update(dt){
   if(running()){
     clock+=dt;
-    satiety=Math.max(0,satiety-dt*(inTent?.12:.33)*(hero.run&&hero.moving?2.25:1));
+    satiety=Math.max(0,satiety-dt*(inTent?.12:.33)*(hero.run&&hero.moving?2.25:1)*.9);
     if(satiety<22&&!warned.hunger){warned.hunger=true;toast('Живот урчит — пора поесть');}
     if(satiety<25){growlT-=dt;if(growlT<=0){growlT=rand(12,25);SFX.growl();}}
     if(satiety<=0)startDeath('hunger');
