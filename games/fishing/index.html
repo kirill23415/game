@@ -13,6 +13,8 @@ layout: null
   #game{position:relative;width:1280px;height:720px;flex:none;transform-origin:center center;user-select:none;-webkit-user-select:none;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.45)}
   canvas#c{display:block;cursor:crosshair;position:absolute;left:0;top:0}
   #fireLbl{margin-top:7px;font-size:13px}
+  #warmFill{display:block;height:100%;width:100%;background:linear-gradient(90deg,#5b7fa8,#d9a55c);border-radius:5px;transition:width .3s}
+  #sat.cold #warmFill{background:#5b86c0}
   #fireFill{display:block;height:100%;width:65%;background:linear-gradient(90deg,#c2492a,#e8823a);border-radius:5px;transition:width .3s}
   .modes{display:flex;gap:10px;align-items:center}
   #loading{display:none;margin-top:10px;font-style:italic;color:#6a5a45}
@@ -45,6 +47,14 @@ layout: null
   .overlay b{color:#7a4a2a}
   .overlay button{font:18px Georgia;padding:8px 26px;border-radius:8px;border:1px solid #7a5a3a;background:#e9dcc2;color:#4a3826;cursor:pointer}
   .overlay button:hover{background:#f3e6cb}
+  #tentBg{position:absolute;left:0;top:0}
+  #startTitle{display:none;position:absolute;left:0;right:0;top:120px;text-align:center;font:64px Georgia,serif;color:#f3e4c4;letter-spacing:1px;text-shadow:0 3px 18px rgba(0,0,0,.6)}
+  #game.menu #startTitle{display:block}
+  #introPanel{position:relative}
+  #introPanel.bare{background:none;border:none;box-shadow:none;width:auto;margin-top:300px}
+  #introPanel.bare .modes button{font-size:22px;padding:12px 34px;background:rgba(240,226,196,.92);box-shadow:0 4px 18px rgba(0,0,0,.45)}
+  #introPanel.bare #loading{color:#f0e2c4;text-align:center}
+  #game.menu #sat,#game.menu #inv,#game.menu #btns{display:none}
   #end{display:none}
 </style>
 <link rel="stylesheet" href="../../assets/version.css">
@@ -65,26 +75,31 @@ layout: null
 </head>
 <body>
 <div id="wrap">
-<div id="game">
+<div id="game" class="menu">
   <canvas id="c" width="1280" height="720"></canvas>
-  <div id="sat" class="panel">Сытость<div class="bar"><i id="satFill"></i></div><div id="fireLbl">Костёр</div><div class="bar"><i id="fireFill"></i></div><div id="day">День 1 из 3</div></div>
+  <div id="sat" class="panel">Сытость<div class="bar"><i id="satFill"></i></div><div id="fireLbl">Костёр</div><div class="bar"><i id="fireFill"></i></div><div id="warmLbl" style="margin-top:7px;font-size:13px">Тепло</div><div class="bar"><i id="warmFill"></i></div><div id="day">День 1 из 3</div></div>
   <div id="inv" class="panel"></div>
   <div id="btns"><button id="muteBtn" class="panel" title="Звук (M)">♪</button><button id="helpBtn" class="panel" title="Пауза и управление">?</button></div>
   <div id="toast" class="panel"></div>
   <div id="prompt" class="panel"></div>
   <div id="catch" class="panel"><canvas id="catchCv" width="180" height="80"></canvas><div class="t" id="catchT"></div><div class="s" id="catchS"></div></div>
   <div id="intro" class="overlay">
-    <div class="panel">
+    <canvas id="tentBg" width="1280" height="720"></canvas>
+    <div id="startTitle">Тихая река</div>
+    <div class="panel bare" id="introPanel">
+      <div id="introText" style="display:none">
       <h1 id="introT">Тихая река</h1>
       <div>Ты один у лесной реки. Цель — <b>продержаться трое суток</b> и не умереть с голоду. Лови рыбу, жарь её на костре и не дай огню погаснуть.</div>
       <ul>
-        <li><b>Esc</b> — пауза и перезапуск. <b>WASD / стрелки</b> — ходить, <b>E</b> — действие у костра и палатки, <b>1–0</b> — предметы инвентаря</li>
-        <li>В 3D вид от первого лица: мышь или стрелки — смотреть по сторонам, предметы — клавишами 1–0</li>
+        <li><b>Esc</b> — пауза и перезапуск. <b>WASD / стрелки</b> — ходить, <b>Shift</b> — бежать (голод сильно быстрее), <b>E</b> — действие у костра и палатки, <b>1–5</b> — выбрать ячейку инвентаря, <b>L</b> — то же, что левая кнопка мыши</li>
+        <li>В 3D вид от первого лица: мышь или стрелки — смотреть по сторонам</li>
         <li><b>Зажми ЛКМ</b>, наведи на воду, <b>отпусти</b> — заброс. Чем выше курсор (в 3D — взгляд), тем дальше</li>
         <li>Поплавок задёргался — <b>жми ЛКМ</b>. Потом держи рыбу в зелёной зоне: <b>ЛКМ</b> (или пробел) поднимает зону, отпустишь — опускается</li>
-        <li>Рыбу клади на костёр и следи за ней: пошёл пар — снимай, иначе сгорит. И не давай костру гаснуть — в лесу живут медведи</li>
-        <li>В палатке лежит топор. Выбери его в инвентаре и руби деревья по краям поляны, а дрова подкидывай в костёр</li>
+        <li>В инвентаре 5 ячеек. Выбери ячейку (клик или 1–5) и нажми <b>E</b> у костра: дрова — в огонь, сырую рыбу — на вертел, жареную — съесть. Следи за рыбой: пошёл пар — снимай, иначе сгорит. И не давай костру гаснуть — в лесу живут медведи</li>
+        <li><b>Тепло</b> уходит на холоде — быстрее, когда рыбачишь, ночью и под дождём. Греться — у костра, в палатке холод почти не чувствуется. Дождь может пойти в любой день или ночь</li>
+        <li>В палатке лежат топор и ружьё с одним патроном. Топором руби деревья по краям поляны, ружьём можно остановить медведя — но выстрел один, и на шум медведь приходит сам. Вещи можно положить обратно в палатку: зайди и кликни по ячейке</li>
       </ul>
+      </div>
       <div class="modes" id="modes"><button id="start2d">Играть в 2D</button><button id="start3d">Играть в 3D</button></div><div class="modes" id="pauseBtns" style="display:none"><button id="startBtn">Продолжить</button><span style="margin-left:14px;color:#6a5a45">Заново:</span><button class="restart" data-m="2d">2D</button><button class="restart" data-m="3d">3D</button></div><div id="loading">Загружаю 3D…</div>
     </div>
   </div>
