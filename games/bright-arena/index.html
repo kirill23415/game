@@ -1,3 +1,6 @@
+---
+layout: null
+---
 <!doctype html>
 <html lang="ru">
 <head>
@@ -37,7 +40,7 @@ button:disabled{opacity:.55;cursor:default}
 a:focus-visible,button:focus-visible{outline:3px solid #76eaff;outline-offset:4px}
 </style>
 <link rel="stylesheet" href="../../assets/version.css">
-<script src="../../assets/version.js" defer></script>
+<script src="../../assets/version.js?v={{ site.github.build_revision }}" defer></script>
 </head>
 <body>
 <main id="arena">
