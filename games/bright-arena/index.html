@@ -7,349 +7,153 @@ layout: null
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Яркая арена — Игры Кирилла</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#172842;color:#fff;font:700 16px system-ui,sans-serif;overflow:hidden}
-#arena{position:fixed;inset:0;background:#79ccf2}
-canvas{display:block;width:100%;height:100%}
-[hidden]{display:none!important}
-#hud{position:absolute;inset:0;pointer-events:none;text-shadow:0 2px 6px #15233a}
-.top{position:absolute;top:clamp(12px,3vw,30px);left:clamp(12px,3vw,30px);right:clamp(12px,3vw,30px);display:flex;justify-content:space-between;align-items:start;gap:12px}
-a{color:inherit;text-underline-offset:.2em}
-.stats{position:absolute;bottom:clamp(16px,4vw,36px);left:clamp(12px,3vw,30px);display:grid;gap:7px}
-meter{width:clamp(130px,24vw,260px);height:16px;accent-color:#4bea99}
-.ammo{position:absolute;bottom:clamp(16px,4vw,36px);right:clamp(12px,3vw,30px);text-align:right}
-#crosshair{position:absolute;top:50%;left:50%;width:14px;height:14px;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #14253f)}
-#crosshair::before,#crosshair::after{content:"";position:absolute;background:currentColor;border-radius:2px}
-#crosshair::before{width:14px;height:2px;top:6px;left:0}
-#crosshair::after{width:2px;height:14px;top:0;left:6px}
-#crosshair.hit{color:#ffdc55}
-#smokeView{position:absolute;inset:0;background:#a4a9ab;pointer-events:none}
-#damage{position:absolute;inset:0;box-shadow:inset 0 0 90px 20px #fa4c5b;opacity:0}
-#overlay{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:linear-gradient(125deg,#17263b8a,#24165183);overflow:auto}
-#radar{position:absolute;top:66px;right:clamp(12px,3vw,30px);width:clamp(96px,16vw,156px);height:auto;border:1px solid #ffffff78;border-radius:12px;background:#1a2934}
-#mapChoice{display:grid;gap:7px;margin:14px 0;color:#e3efff}
-#mapSelect{width:100%;padding:.55rem;border-radius:8px;background:#203956;color:white;border:1px solid #90b4d2;font:inherit}
-.panel{width:min(100%,520px);padding:clamp(18px,5vw,36px);border:2px solid #ffffff36;border-radius:24px;background:#182740ee;box-shadow:0 18px 70px #17183280}
-h1{font-size:clamp(2rem,7vw,4rem);line-height:1;margin:0 0 12px;color:#ffe36a}
-p{font-weight:500;line-height:1.55}
-.controls{padding:0;list-style:none;display:grid;gap:5px;font-weight:600;color:#d4e9ff}
-.actions{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:22px}
-button{border:0;border-radius:12px;background:#ffdd53;color:#232741;padding:.8rem 1.4rem;font:inherit;cursor:pointer}
-button:disabled{opacity:.55;cursor:default}
-a:focus-visible,button:focus-visible{outline:3px solid #76eaff;outline-offset:4px}
-</style>
 <link rel="stylesheet" href="../../assets/version.css">
 <script src="../../assets/version.js?v={{ site.github.build_revision }}" defer></script>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#ffbd45;--white:#faf7ed}
+body{margin:0;color:var(--white);font:600 16px Arial,system-ui,sans-serif;background:#17242d;overflow:hidden}
+#arena{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%}
+[hidden]{display:none!important}
+#arena .game-version{top:auto;bottom:12px;left:auto;right:17px;transform:none;background:none;color:white;opacity:.65;font:11px monospace;text-shadow:0 1px 5px #000}
+#hud:not([hidden])~.game-version{display:none}
+#overlay,#hud,#smokeView,#damage{position:absolute;inset:0}
+#overlay{background:linear-gradient(90deg,rgba(9,17,23,.95),rgba(8,18,26,.76) 26%,rgba(9,19,29,.17) 58%,transparent 90%),linear-gradient(0deg,#0e121b55,transparent 35%);padding:clamp(24px,6vw,114px);overflow:auto;display:flex;align-items:safe center}
+.panel{width:min(360px,100%);display:flex;flex-flow:column;gap:clamp(15px,3.8vh,38px)}
+a{display:flex;align-items:center;text-decoration:none;gap:10px;color:inherit;font-size:14px;width:max-content}
+a:hover,#help:hover{color:var(--accent)}
+a:before{content:'';border:solid currentColor;border-width:0 0 2px 2px;height:7px;width:7px;transform:rotate(45deg)}
+h1{font:1000 italic clamp(62px,min(7.6vw,12vh),106px)/.86 Arial,system-ui,sans-serif;letter-spacing:-.032em;text-transform:uppercase;margin:0;transform-origin:left;transform:scaleX(.86);text-shadow:0 6px 26px #131a2445}
+h1 em{color:var(--accent);display:block}
+p{margin:15px 0 0;line-height:1.45;font-size:15px;font-weight:500;max-width:325px}
+button{color:inherit;border:0;background:none;cursor:pointer;font:inherit}
+button:disabled{opacity:.55;cursor:wait}
+button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}
+#choose{display:grid;gap:9px}
+#choose>span{letter-spacing:.18em;text-transform:uppercase;font-size:11px;color:#d4d7d9}
+#mapChoice{display:flex;align-items:center;background:#111c24a1;box-shadow:inset 0 0 0 1px #ffffff38}
+#mapChoice button{width:50px;height:52px;font:26px Arial}
+#mapChoice button:hover{background:#ffffff21}
+#mapName{flex:1;text-align:center;font-size:16px}
+#play{background:var(--accent);color:#161d23;height:60px;width:100%;display:flex;align-items:center;justify-content:space-between;padding:0 21px;text-transform:uppercase;font:italic 900 22px Arial,sans-serif;letter-spacing:.025em}
+#play:after{content:'';width:26px;height:19px;background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 9px);transform:skew(-22deg)}
+#play:hover{background:#ffcf69}
+#help{display:flex;justify-content:center;align-items:center;gap:9px;width:100%;margin-top:16px;font-size:14px;font-weight:500}
+#help:before{content:'⌨';font-size:21px}
+dialog{background:#101b22f5;color:inherit;border:1px solid #ffffff3b;padding:25px;width:min(410px,94vw);max-height:92vh}
+dialog::backdrop{background:#08142066}
+dialog h2{margin:0 0 19px;font-style:italic}
+dialog p{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #ffffff20;padding-bottom:8px;max-width:none}
+dialog button{width:100%;background:var(--accent);color:#141c21;margin-top:24px;padding:12px}
+#hud{pointer-events:none;text-shadow:0 2px 5px #121e27a8;background:linear-gradient(0deg,#191a2452,transparent 17%)}
+#damage{box-shadow:inset 0 0 104px 28px #dc341e;opacity:0}
+#smokeView{background:#989997;pointer-events:none}
+#radar{position:absolute;left:2.4vw;top:3.6vh;width:clamp(98px,13vw,184px);height:auto;opacity:.93;filter:drop-shadow(0 3px 6px #0005)}
+.score{position:absolute;left:50%;top:3.6vh;transform:translateX(-50%);display:flex;align-items:center;gap:5px}
+.score span{background:#101820c9;padding:9px 14px;border-bottom:2px solid #edb04f;letter-spacing:.04em;font-size:13px;white-space:nowrap}
+#opponents{border-color:#e76e4a}
+#crosshair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#77fbd1;width:3px;height:3px;border-radius:50%;background:currentColor;filter:drop-shadow(0 1px 1px #000)}
+#crosshair:before,#crosshair:after{content:"";position:absolute}
+#crosshair:before{width:6px;height:2px;box-shadow:-8px 0,8px 0;left:-1.5px;top:.5px}
+#crosshair:after{width:2px;height:6px;box-shadow:0 -8px,0 8px;left:.5px;top:-1.5px}
+#crosshair.hit{color:#ffb33b;transform:translate(-50%,-50%) rotate(45deg) scale(1.48)}
+#crosshair.aim{color:#ff5a37;width:4px;height:4px}
+#crosshair.aim:not(.hit):before,#crosshair.aim:not(.hit):after{display:none}
+.stats,.ammo{position:absolute;bottom:4.7vh;font:900 clamp(28px,3vw,48px)/1 Arial;display:flex;align-items:center;gap:12px}
+.stats{left:4vw}.ammo{right:4vw}
+.stats:before{content:'';background:var(--accent);width:23px;height:23px;clip-path:polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%)}
+#healthBar{width:clamp(70px,8vw,150px);height:5px;background:#111a23a8}
+#healthBar i{display:block;height:100%;background:var(--accent)}
+.ammo small{font-size:.64em;color:var(--accent)}
+#utility{font-size:13px;position:absolute;bottom:5.7vh;left:50%;transform:translateX(-50%)}
+#reload{position:absolute;left:50%;top:60%;transform:translateX(-50%);background:#14202b9c;padding:7px 12px;font-size:13px}
+@media(max-width:680px){#utility{display:none}#overlay{background:linear-gradient(90deg,#0b131df0,#0a172347)}.score{left:auto;right:3vw;transform:none}.score span{font-size:11px;padding:7px}}
+@media(max-height:500px){h1{font-size:45px}h1 em{display:inline}#overlay{padding:18px}.panel{gap:12px}#play{height:45px}#help{margin-top:5px}}
+</style>
 </head>
 <body>
 <main id="arena">
   <div id="smokeView" hidden></div>
   <div id="hud" hidden>
     <div id="damage"></div>
-    <div class="top"><span id="opponents">Противники: 3 / 3</span><span id="points">Побеждено: 0</span></div>
-    <canvas id="radar" width="160" height="160" aria-label="Мини-карта"></canvas>
+    <canvas id="radar" width="320" height="320" aria-label="Мини-карта"></canvas>
+    <div class="score"><span id="opponents"></span><span id="points"></span></div>
     <div id="crosshair"></div>
-    <div class="stats"><span id="health">100 / 100 HP</span><meter id="healthBar" min="0" max="100" value="100" aria-label="Здоровье"></meter></div>
-    <div class="ammo">∞ патронов<br>G — смок · F — флешка</div>
+    <div class="stats"><span id="health"></span><div id="healthBar"><i></i></div></div>
+    <div class="ammo"><span id="rounds">30</span><small>/ ∞</small></div>
+    <div id="utility">G　Дым　　 F　Световая　　 R　Перезарядка</div>
+    <div id="reload" hidden>Перезарядка</div>
   </div>
   <div id="overlay">
     <section class="panel">
-      <h1 id="title">Яркая арена</h1>
-      <p id="message">Три противника на арене. Используй укрытия и следи за здоровьем.</p>
-      <label id="mapChoice">Карта
-        <select id="mapSelect">
-          <option value="fort">Песчаная крепость</option>
-          <option value="city">Городские дворы</option>
-        </select>
-      </label>
-      <ul class="controls">
-        <li>W A S D — движение · Пробел — прыжок</li>
-        <li>Мышь — обзор · ЛКМ — стрелять · ПКМ — прицелиться</li>
-        <li>G — дымовая граната · F — флешка</li>
-        <li>Esc — пауза</li>
-      </ul>
-      <div class="actions"><button id="play" disabled>Играть</button><a href="../../index.html">В главное меню</a></div>
+      <a href="../../index.html">В главное меню</a>
+      <div><h1 id="title">Яркая <em>арена</em></h1>
+      <p id="message">Загрузка арены…</p></div>
+      <div id="choose"><span>Карта</span>
+      <div id="mapChoice"><button aria-label="Предыдущая карта" disabled>‹</button><strong id="mapName" aria-live="polite">Песчаная крепость</strong><button aria-label="Следующая карта" disabled>›</button></div></div>
+      <div><button id="play" disabled>Играть</button><button id="help">Управление</button></div>
     </section>
   </div>
+  <dialog id="controls">
+    <h2>Управление</h2>
+    <p>Движение <b>W A S D</b></p><p>Прыжок <b>Пробел</b></p><p>Присесть <b>С</b></p>
+    <p>Обзор <b>Мышь</b></p><p>Огонь <b>ЛКМ</b></p><p>Прицел <b>ПКМ</b></p>
+    <p>Перезарядка <b>R</b></p><p>Дымовая граната <b>G</b></p><p>Световая граната <b>F</b></p><p>Пауза <b>Esc</b></p>
+    <button>Назад</button>
+  </dialog>
 </main>
 <script type="module">
-const arena = document.querySelector('#arena');
-const overlay = document.querySelector('#overlay');
-const hud = document.querySelector('#hud');
-const play = document.querySelector('#play');
-const title = document.querySelector('#title');
-const message = document.querySelector('#message');
-const health = document.querySelector('#health');
-const healthBar = document.querySelector('#healthBar');
-const opponents = document.querySelector('#opponents');
-const points = document.querySelector('#points');
-const crosshair = document.querySelector('#crosshair');
-const damage = document.querySelector('#damage');
-const mapSelect=document.querySelector('#mapSelect');
-const radar=document.querySelector('#radar').getContext('2d');
-const smokeView = document.querySelector('#smokeView');
-
-try {
-  const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
-  setup(THREE);
-} catch (error) {
-  message.textContent = 'Не удалось запустить 3D. Проверь подключение к интернету и поддержку WebGL, затем обнови страницу.';
+const $=q=>document.querySelector(q);
+const arena=$('#arena'),overlay=$('#overlay'),hud=$('#hud'),play=$('#play'),title=$('#title'),message=$('#message'),health=$('#health'),
+  healthBar=$('#healthBar i'),opponents=$('#opponents'),points=$('#points'),crosshair=$('#crosshair'),damage=$('#damage'),
+  radar=$('#radar').getContext('2d'),smokeView=$('#smokeView'),rounds=$('#rounds'),reloadLabel=$('#reload'),controls=$('#controls');
+$('#help').onclick=()=>controls.showModal();
+controls.querySelector('button').onclick=()=>controls.close();
+const mapButtons=document.querySelectorAll('#mapChoice button');
+try{
+  const [T,world,models]=await Promise.all([
+    import('./three-r170.min.js'),
+    import('./world.js?v={{ site.github.build_revision }}'),
+    import('./models.js?v={{ site.github.build_revision }}')
+  ]);
+  await setup(T,world,models);
+}catch(error){
+  message.textContent='Не удалось загрузить арену. Проверь интернет и поддержку WebGL 2, затем обнови страницу.';
   console.error(error);
 }
-
-function setup(T) {
-  const scene = new T.Scene();
-  scene.background = new T.Color(0xadc4d2);
-  scene.fog = new T.Fog(0xadc4d2, 39, 84);
-  const camera = new T.PerspectiveCamera(74, 1, .055, 130);
-  camera.rotation.order = 'YXZ';
+async function setup(T,{maps,lighting,makeWorld},{arsenal}){
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(69,1,.04,150);
+  camera.rotation.order='YXZ';
   scene.add(camera);
-  const renderer = new T.WebGLRenderer({antialias:true});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-  renderer.toneMapping=T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.12;
+  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.35));
+  renderer.toneMapping=T.NeutralToneMapping;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
-  arena.prepend(renderer.domElement);
-  const canvas = renderer.domElement;
-  scene.add(new T.HemisphereLight(0xe6f2fd, 0x87785c, 1.65));
-  const sun = new T.DirectionalLight(0xffe6bf, 2.15);
-  sun.position.set(-12, 24, 13);
-  sun.castShadow=true;
-  sun.shadow.mapSize.set(1024,1024);
-  Object.assign(sun.shadow.camera,{left:-33,right:33,top:33,bottom:-33,near:.5,far:78});
-  sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias=.035;
-  scene.add(sun);
-
-  const sky=new T.Mesh(new T.SphereGeometry(88,24,16),new T.ShaderMaterial({
-    side:T.BackSide, depthWrite:false,
-    vertexShader:`
-      varying vec3 direction;
-      void main() {
-        direction=position;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
-      }`,
-    fragmentShader:`
-      varying vec3 direction;
-      void main() {
-        vec3 dir=normalize(direction);
-        float height=smoothstep(-0.02,0.7,dir.y);
-        vec3 color=mix(vec3(.69,.78,.82),vec3(.24,.48,.68),height);
-        float light=pow(max(0.0,dot(dir,normalize(vec3(-.5,.75,.4)))),32.0);
-        gl_FragColor=vec4(color+light*vec3(.22,.15,.06),1.0);
-      }`
-  }));
-  sky.renderOrder=-10;
-  scene.add(sky);
-
-  const edge = 22;
-  const maxHealth = 100;
-  const hitDamage = 10;
-  const respawnDelay = 15;
-  const eye = 1.62;
-  const obstacles = [];
-  const coverBounds = [];
-  const materials = new Map();
-
-  function material(color) {
-    if (!materials.has(color)) materials.set(color, new T.MeshStandardMaterial({color, roughness:.82}));
+  renderer.autoClear=false;
+  const canvas=renderer.domElement;
+  arena.prepend(canvas);
+  const {sky,sun}=lighting(T,scene,renderer);
+  const sunDir=sun.position.clone().normalize();
+  const edge=22,maxHealth=100,hitDamage=10,respawnDelay=15,eye=1.62;
+  const obstacles=[],coverBounds=[];
+  const buildMap=await makeWorld(T,renderer,scene,obstacles,coverBounds);
+  const {view,lens,operator,blaster,pose}=arsenal(T,scene);
+  const sphere=new T.SphereGeometry(1,16,12);
+  const materials=new Map();
+  function material(color){
+    if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.82}));
     return materials.get(color);
   }
-
-  const textures=new Map();
-  function surface(kind) {
-    if(textures.has(kind)) return textures.get(kind);
-    const size=128;
-    const pixels=new Uint8Array(size*size*4);
-    let seed=2179;
-    for(let y=0;y<size;y++) {
-      for(let x=0;x<size;x++) {
-        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-        const grain=(seed/4294967296-.5);
-        const patch=Math.sin(x*Math.PI/32)*Math.cos(y*Math.PI/64);
-        let shade;
-        if(kind==='wood') {
-          const fiber=Math.sin(y*Math.PI/4+Math.sin(x*Math.PI/64)*1.8);
-          shade=.78+fiber*.08+grain*.16-(y%32<2?.25:0);
-        } else if(kind==='metal') {
-          shade=.76+Math.cos(x*Math.PI/8)*.13+grain*.13+patch*.045;
-        } else if(kind==='grass') {
-          shade=.72+patch*.13+grain*.34;
-        } else {
-          shade=.85+patch*.07+grain*.20;
-        }
-        const offset=(y*size+x)*4;
-        pixels[offset]=pixels[offset+1]=pixels[offset+2]=Math.round(255*shade);
-        pixels[offset+3]=255;
-      }
-    }
-    const texture=new T.DataTexture(pixels,size,size);
-    texture.colorSpace=T.SRGBColorSpace;
-    texture.wrapS=texture.wrapT=T.RepeatWrapping;
-    texture.magFilter=T.LinearFilter;
-    texture.minFilter=T.LinearMipmapLinearFilter;
-    texture.generateMipmaps=true;
-    texture.anisotropy=Math.min(8,renderer.capabilities?.getMaxAnisotropy() || 1);
-    texture.needsUpdate=true;
-    textures.set(kind,texture);
-    return texture;
+  let currentMap='fort', selected='fort', dirty=true, stance=0;
+  let ammo=30,reloadUntil=0;
+  const reloadTime=1.5;
+  function reload(){
+    if(reloadUntil||ammo===30)return;
+    reloadUntil=elapsed+reloadTime;
+    reloadLabel.hidden=false;
   }
-
-  function applySurface(mesh,kind,w,h,d,meterScale) {
-    const uv=mesh.geometry.attributes.uv;
-    const spans=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
-    spans.forEach(([u,v],face)=>{
-      for(let i=face*4;i<face*4+4;i++) uv.setXY(i,uv.getX(i)*u/meterScale,uv.getY(i)*v/meterScale);
-    });
-    mesh.material=mesh.material.clone();
-    mesh.material.map=surface(kind);
-    mesh.material.roughness=kind==='metal'?.62:.94;
-    mesh.material.metalness=kind==='metal'?.25:0;
-  }
-
-  function box(parent, x, y, z, w, h, d, color) {
-    const mesh = new T.Mesh(new T.BoxGeometry(w,h,d), material(color));
-    mesh.position.set(x,y,z);
-    mesh.castShadow=parent!==camera;
-    mesh.receiveShadow=true;
-    parent.add(mesh);
-    return mesh;
-  }
-
-  function rock(parent,x,y,z,scale,color) {
-    const mesh = new T.Mesh(new T.DodecahedronGeometry(1,0), material(color));
-    mesh.position.set(x,y,z);
-    mesh.scale.set(...scale);
-    parent.add(mesh);
-  }
-
-  const level=new T.Group();
-  scene.add(level);
-  let currentMap=null;
-  const maps={
-    fort:{
-      ground:0xc2a57a, outside:0xbd956d, trim:0xe6c69a, wall:0xb98d5f,
-      buildings:[[-13,-7,4,5.3,12],[12,-12,6,6.2,5],[2,-3,9,3.8,2],[-7,6,4,2.4,4],[12,7,3,4.7,10],[-3,-13,4,4.6,3]],
-      crates:[[-5,12],[5,7],[15,1],[7,-9],[-8,-16],[-16,10]],
-      starts:[[-11,13],[7,2],[13,-4]],
-      spawns:[[-17,-14],[-4,-18],[8,-17],[16,-15],[17,12],[-17,13],[0,-12],[15,-4],[-8,-5],[-10,15],[9,1],[-5,0]]
-    },
-    city:{
-      ground:0xb7a58d, outside:0xb0a195, trim:0xf0cdac, wall:0xa9826c,
-      buildings:[[-12,-11,7,6,6],[9,-7,6,5.4,8],[-1,-12,7,4,2],[1,1,3,4.8,8],[-12,6,5,4.4,6],[11,12,7,5.3,4],[-5,9,2,2.2,7]],
-      crates:[[-2,5],[5,10],[14,-1],[-7,-3],[6,-15],[-15,14],[16,5]],
-      starts:[[-10,14],[6,1],[14,-5]],
-      spawns:[[-17,-17],[-4,-18],[8,-17],[16,-15],[17,12],[-17,10],[3,-12],[15,-4],[-7,-5],[-10,15],[9,1],[-5,0]]
-    }
-  };
-
-  function cover(x,z,w,h,d,color,trim,kind='concrete') {
-    const base=box(level,x,h/2,z,w,h,d,color);
-    applySurface(base,kind,w,h,d,kind==='grass'?4:kind==='wood'?1.8:2);
-    obstacles.push({x,z,w,h,d});
-    coverBounds.push(new T.Box3(
-      new T.Vector3(x-w/2,0,z-d/2),
-      new T.Vector3(x+w/2,h,z+d/2)
-    ));
-    // Trim stays within the collision volume and leaves the top height unchanged.
-    const cap=box(level,x,h-.14,z,w,.28,d,trim);
-    cap.position.y+=.004;
-    cap.scale.x+=.001;
-    cap.scale.z+=.001;
-    if(kind==='wood') {
-      for(const sign of [-1,1]) {
-        for(const y of [.23,h-.39]) {
-          const brace=box(level,x,y,z+sign*d/2,w,.13,.025,0x765633);
-          applySurface(brace,'wood',w,.13,.025,1.8);
-        }
-      }
-    }
-  }
-
-  function buildMap(id) {
-    level.traverse(node=>{
-      node.geometry?.dispose();
-      if(node.material?.map) node.material.dispose();
-    });
-    level.clear();
-    obstacles.length=0;
-    coverBounds.length=0;
-    currentMap=id;
-    const map=maps[id];
-    const urban=id==='city';
-
-    const ground=box(level,0,-.26,0,45,.5,45,map.ground);
-    applySurface(ground,'concrete',45,.5,45,urban?2.3:6);
-    const outer=box(level,0,-.65,0,155,.25,155,map.outside);
-    applySurface(outer,'concrete',155,.25,155,8);
-    const paths=urban?[[4,12,6,18],[-7,-4,5,22],[12,2,14,4]]:[[0,12,9,16],[-12,1,5,12],[5,-16,16,5]];
-    for(const [x,z,w,d] of paths) {
-      const tiles=box(level,x,-.009,z,w,.008,d,urban?0xc2b59e:0xd9bb95);
-      applySurface(tiles,'concrete',w,.008,d,urban?1.4:5);
-      tiles.castShadow=false;
-    }
-
-    map.buildings.forEach(([x,z,w,h,d],i)=>{
-      const wallColor=urban?[0xb2765e,0xc0a480,0x82948b][i%3]:map.wall;
-      cover(x,z,w,h,d,wallColor,map.trim);
-      for(const side of [-1,1]) {
-        const face=z+side*d/2;
-        if(urban) {
-          for(let offset=-w/2+.7;offset<w/2-.35;offset+=1.38) {
-            box(level,x+offset,h*.66,face,.54,.75,.023,0x554d49);
-            box(level,x+offset,h*.66-.43,face,.7,.08,.08,map.trim);
-            box(level,x+offset,h*.66,face+side*.014,.035,.68,.022,0xd3c0a3);
-          }
-        } else {
-          for(let offset=-w/2+.48;offset<w/2-.3;offset+=.91) {
-            box(level,x+offset,h-.36,face,.49,.21,.028,0x806344);
-          }
-          box(level,x,h*.43,face,w,.075,.033,0xa27b54);
-        }
-      }
-    });
-    map.crates.forEach(([x,z],i)=>{
-      cover(x,z,1.8,1.32+(i%3)*.2,1.8,0xb38a58,0x806447,'wood');
-    });
-    for(const z of [-22.6,22.6]) cover(0,z,46,2.55,1.2,map.wall,map.trim);
-    for(const x of [-22.6,22.6]) cover(x,0,1.2,2.55,44,map.wall,map.trim);
-
-    for(let i=0;i<24;i++) {
-      const angle=i*Math.PI/12;
-      const radius=29+(i%4)*2;
-      const x=Math.cos(angle)*radius,z=Math.sin(angle)*radius;
-      if(urban) {
-        const h=3+(i%5)*1.3;
-        box(level,x,h/2,z,4.1,h,4.8,[0xbeab94,0x9a8b7d,0xc5a28a][i%3]);
-        box(level,x,h-.1,z,4.28,.2,4.98,0xd2c1aa);
-      } else {
-        rock(level,x,0,z,[5,2+(i%5),5.5],[0xb08a65,0xa77b57,0xb79770][i%3]);
-      }
-    }
-    scene.updateMatrixWorld(true);
-  }
-
-  const blaster = new T.Group();
-  camera.add(blaster);
-  box(blaster,0,0,0,.24,.22,.56,0x484493);
-  box(blaster,0,.052,-.17,.25,.13,.36,0x8ae8ff);
-  box(blaster,0,0,-.36,.16,.16,.24,0x4e528b);
-  box(blaster,0,0,-.49,.18,.18,.045,0xffca53);
-  box(blaster,0,-.15,.095,.15,.23,.18,0x31395e);
-  box(blaster,.10,-.15,.18,.17,.155,.20,0xffad81);
-  box(blaster,0,.13,-.10,.038,.045,.08,0xffe26b);
-  blaster.traverse(mesh=>{
-    if(!mesh.isMesh) return;
-    mesh.material=mesh.material.clone();
-    mesh.material.depthTest=false;
-    mesh.material.depthWrite=false;
-    mesh.renderOrder=10;
-    mesh.castShadow=false;
-    mesh.receiveShadow=false;
-  });
-
   const player = new T.Vector3(0,0,17);
   let hp = maxHealth, score = 0, yaw = 0, pitch = 0, vy = 0;
   let playing = false, started = false, elapsed = 0, shotAt = 0;
@@ -362,7 +166,7 @@ function setup(T) {
   const grenades=[];
   const smokeClouds=[];
   let grenadeReadyAt=0;
-  const fuse=7;
+  const fuse=2;
   const smokeDuration=12;
   const blindDuration=5;
 
@@ -391,10 +195,11 @@ function setup(T) {
     const pool = available.length ? available : fallback;
     const [x,z] = spot ?? pool[Math.floor(Math.random()*pool.length)];
     bot.model.position.set(x,0,z);
+    bot.model.rotation.y=Math.atan2(player.x-x,player.z-z);
     bot.hp=maxHealth;
     bot.blindUntil=0;
-    bot.bar.visible=true;
-    bot.health.material=material(0xa6f370);
+    bot.bar.visible=false;
+    bot.health.material.color.set(0xff7855);
     bot.model.visible=true;
     bot.nextShot=elapsed+1+Math.random();
     bot.goal=null;
@@ -412,115 +217,80 @@ function setup(T) {
     return mesh;
   }
 
-  const sphere=new T.SphereGeometry(1,16,12);
-  for(let i=0;i<3;i++) {
-    const model=new T.Group();
-    scene.add(model);
-    const shirt=[0xb72d38,0xc9363d,0xa92834][i];
-    const denim=0x304e83;
-    const hair=0x503225;
-    const skin=0xdba47b;
-    const body=sculpt(model,new T.CylinderGeometry(.28,.225,.53,12),0,1.12,0,shirt,[1,1,.65]);
-    const hips=sculpt(model,sphere,0,.84,0,denim,[.235,.145,.145]);
-    sculpt(model,new T.CylinderGeometry(.075,.085,.15,12),0,1.43,0,skin);
-    const head=sculpt(model,sphere,0,1.62,0,skin,[.152,.19,.139]);
-    sculpt(model,sphere,0,1.716,-.025,hair,[.163,.132,.146]);
-    for(let strand=0;strand<4;strand++) {
-      const lock=sculpt(model,sphere,-.097+strand*.059,1.711-strand*.014,.102,hair,[.043,.105,.05]);
-      lock.rotation.z=-.42;
-    }
-    sculpt(model,sphere,0,1.60,.135,skin,[.034,.044,.035]);
-    for(const side of [-1,1]) {
-      sculpt(model,sphere,side*.15,1.61,0,skin,[.031,.055,.037]);
-      sculpt(model,sphere,side*.052,1.635,.125,0x382c29,[.017,.012,.008]);
-      const collar=box(model,side*.055,1.35,.143,.082,.105,.025,0xe05a55);
-      collar.rotation.z=side*-.38;
-    }
-    for(let button=0;button<4;button++) {
-      sculpt(model,sphere,0,1.24-button*.078,.178,0xe2a58b,[.013,.013,.008]);
-    }
 
-    const hitParts=[body,hips,head];
-    const legs=[-1,1].map(side=>{
-      const leg=new T.Group();
-      leg.position.set(side*.128,.85,0);
-      model.add(leg);
-      const thigh=sculpt(leg,new T.CapsuleGeometry(.103,.23,5,10),0,-.17,0,denim);
-      const calf=sculpt(leg,new T.CapsuleGeometry(.08,.27,5,10),0,-.51,0,denim);
-      const shoe=sculpt(leg,sphere,0,-.75,.067,0x4c4945,[.099,.077,.168]);
-      hitParts.push(thigh,calf,shoe);
-      return leg;
-    });
+  for(let i=0;i<3;i++)bots.push(operator(i));
 
-    function sleeveBetween(from,to,radius) {
-      const direction=to.clone().sub(from);
-      const midpoint=from.clone().lerp(to,.5);
-      const geometry=new T.CapsuleGeometry(radius,Math.max(0,direction.length()-radius),5,10);
-      const sleeve=sculpt(model,geometry,midpoint.x,midpoint.y,midpoint.z,shirt);
-      sleeve.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),direction.normalize());
-      hitParts.push(sleeve);
+  // Short lived marks are shared across both maps and recycled.
+  const markCanvas=document.createElement('canvas');
+  markCanvas.width=markCanvas.height=64;
+  const mc=markCanvas.getContext('2d');
+  const stain=mc.createRadialGradient(32,32,1,32,32,31);
+  stain.addColorStop(0,'#141316');stain.addColorStop(.31,'#282424');
+  stain.addColorStop(.38,'#a69579');stain.addColorStop(.73,'#4e423573');stain.addColorStop(1,'#46362200');
+  mc.fillStyle=stain;mc.fillRect(0,0,64,64);
+  const markMap=new T.CanvasTexture(markCanvas);markMap.colorSpace=T.SRGBColorSpace;
+  const markMat=new T.MeshBasicMaterial({map:markMap,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  const markGeo=new T.PlaneGeometry(.135,.135);
+  const marks=Array.from({length:48},()=>{
+    const m=new T.Mesh(markGeo,markMat);m.visible=false;scene.add(m);return m;
+  });
+  let markIndex=0;
+  function impactMark(point){
+    let axis='y',sign=1,dist=Math.abs(point.y);
+    for(const bounds of coverBounds){
+      if(bounds.distanceToPoint(point)>.002)continue;
+      for(const k of ['x','y','z'])for(const side of ['min','max']){
+        const delta=Math.abs(point[k]-bounds[side][k]);
+        if(delta<dist){dist=delta;axis=k;sign=side==='min'?-1:1;}
+      }
     }
-
-    const arms=[
-      {shoulder:[-.224,1.32,.012],elbow:[-.275,1.13,.185],grip:[.13,1.235,.413]},
-      {shoulder:[.224,1.32,.012],elbow:[.304,1.10,.128],grip:[.183,1.19,.259]}
-    ];
-    for(const {shoulder,elbow,grip} of arms) {
-      const start=new T.Vector3(...shoulder);
-      const bend=new T.Vector3(...elbow);
-      const hand=new T.Vector3(...grip);
-      const wrist=hand.clone().lerp(bend,.14);
-      sleeveBetween(start,bend,.078);
-      sleeveBetween(bend,wrist,.063);
-      hitParts.push(sculpt(model,sphere,...grip,skin,[.056,.058,.061]));
-    }
-
-    box(model,.17,1.28,.28,.13,.14,.29,0x393e47);
-    box(model,.17,1.19,.255,.073,.15,.077,0x393e47);
-    box(model,.17,1.30,.47,.091,.092,.20,0x525969);
-    box(model,.17,1.30,.571,.096,.096,.035,0xd38747);
-    const muzzle=new T.Object3D();
-    muzzle.position.set(.17,1.30,.594);
-    model.add(muzzle);
-
-    const bar=new T.Group();
-    bar.position.y=2.04;
-    model.add(bar);
-    box(bar,0,0,0,.86,.12,.038,0x353454);
-    const health=box(bar,0,0,.025,.78,.07,.018,0xa6f370);
-    const [left,right]=legs;
-    const bot={model,bar,health,left,right,muzzle,hitParts,phase:i*1.7,hp:maxHealth};
-    for(const part of hitParts) part.userData.bot=bot;
-    bots.push(bot);
+    const normal=new T.Vector3();normal[axis]=sign;
+    const mark=marks[markIndex++%marks.length];
+    mark.position.copy(point).addScaledVector(normal,.004);
+    mark.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),normal);
+    mark.visible=true;
   }
-
+  const mist=document.createElement('canvas');mist.width=mist.height=192;
+  const cloudCtx=mist.getContext('2d');
+  for(let i=0;i<480;i++){
+    const a=Math.random()*Math.PI*2,r=Math.random()**.65*69;
+    const x=96+Math.cos(a)*r,y=96+Math.sin(a)*r,lum=Math.round(204-y*.35+Math.random()*12);
+    const grad=cloudCtx.createRadialGradient(x,y,0,x,y,9+Math.random()*19);
+    grad.addColorStop(0,'rgba('+lum+','+lum+','+(lum-3)+',.54)');
+    grad.addColorStop(1,'rgba('+lum+','+lum+','+(lum-3)+',0)');
+    cloudCtx.fillStyle=grad;cloudCtx.fillRect(x-30,y-30,60,60);
+  }
+  const vapor=new T.CanvasTexture(mist);vapor.colorSpace=T.SRGBColorSpace;
+  function removeSmoke(mesh){scene.remove(mesh);for(const puff of mesh.children)puff.material.dispose();}
   function trace(from,to,color) {
     const geometry = new T.BufferGeometry().setFromPoints([from,to]);
     const line = new T.Line(geometry,new T.LineBasicMaterial({color}));
     scene.add(line);
-    effects.push({line,until:elapsed+.095});
+    effects.push({line,until:elapsed+.046});
   }
 
   function enemyTracer(from,to) {
     const direction=to.clone().sub(from);
     const length=direction.length();
     if(length<.001) return;
-    const geometry=new T.CylinderGeometry(.026,.043,length,8,1,true);
+    const geometry=new T.CylinderGeometry(.007,.012,length,8,1,true);
     const material=new T.MeshBasicMaterial({
-      color:0xffdf46, transparent:true, depthWrite:false
+      color:0xffce81, transparent:true, depthWrite:false
     });
     const line=new T.Mesh(geometry,material);
     line.position.copy(from).lerp(to,.5);
     line.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),direction.normalize());
     scene.add(line);
-    effects.push({line,until:elapsed+.24,fade:.16});
+    effects.push({line,until:elapsed+.1,fade:.095});
   }
 
   function updateHud() {
-    health.textContent=hp+' / 100 HP';
-    healthBar.value=hp;
-    opponents.textContent='Противники: '+bots.filter(bot=>bot.model.visible).length+' / 3';
-    points.textContent='Побеждено: '+score;
+    health.textContent=hp;
+    healthBar.style.width=hp+'%';
+    healthBar.style.background=hp<=30?'#ff6040':'var(--accent)';
+    rounds.textContent=ammo;
+    opponents.textContent='Боты  '+bots.filter(bot=>bot.model.visible).length+' / 3';
+    points.textContent='Счёт  '+score;
   }
 
   function clearEffects() {
@@ -530,7 +300,9 @@ function setup(T) {
       line.material.dispose();
     }
     effects.length=0;
-    for(const entry of [...grenades,...smokeClouds]) scene.remove(entry.mesh);
+    for(const entry of grenades)scene.remove(entry.mesh);
+    for(const entry of smokeClouds)removeSmoke(entry.mesh);
+    for(const mark of marks)mark.visible=false;
     grenades.length=0;
     smokeClouds.length=0;
     grenadeReadyAt=0;
@@ -540,7 +312,11 @@ function setup(T) {
   function reset() {
     clearEffects();
     hp=maxHealth; score=0; elapsed=0; shotAt=0; yaw=0; pitch=0; vy=0;
-    recoil=0; hurtFlash=0; hitFlash=0;
+    recoil=0; hurtFlash=0; hitFlash=0;stance=0;
+    ammo=30;reloadUntil=0;reloadLabel.hidden=true;
+    damage.style.opacity=0;crosshair.className='';
+    camera.position.set(0,eye,17);camera.rotation.set(0,0,0);camera.fov=69;camera.updateProjectionMatrix();
+    pose(1,0,false,false,0,0,true,camera.aspect);
     player.set(0,0,17);
     bots.forEach((bot,i)=>spawn(bot,maps[currentMap].starts[i]));
     updateHud();
@@ -566,18 +342,30 @@ function setup(T) {
   }
 
   function playerShot() {
+    if(reloadUntil||!ammo)return;
+    ammo--;rounds.textContent=ammo;
+    if(ammo===0)reload();
     const direction = camera.getWorldDirection(new T.Vector3());
     ray.set(camera.position,direction);
     ray.far=75;
     const targets = bots.filter(bot=>bot.model.visible).flatMap(bot=>bot.hitParts);
     const hit = ray.intersectObjects(targets,false)[0];
     const aimPoint = hit?.point ?? camera.position.clone().addScaledVector(direction,75);
-    const muzzle = blaster.localToWorld(new T.Vector3(0,0,-.52));
-    const nearCover = coverImpact(camera.position,muzzle);
-    const from = nearCover ? camera.position : muzzle;
-    const sightCover = coverImpact(camera.position,aimPoint);
-    const impact = nearCover ?? coverImpact(muzzle,sightCover ?? aimPoint) ?? sightCover;
-    trace(from,impact ?? aimPoint,0xffec6c);
+    const muzzle=blaster.localToWorld(new T.Vector3(0,0,-.59));
+    // Convert view-model coordinates to the current world camera frustum.
+    const ratio=Math.tan(camera.fov*Math.PI/360)/Math.tan(lens.fov*Math.PI/360);
+    muzzle.x*=ratio;muzzle.y*=ratio;muzzle.applyMatrix4(camera.matrixWorld);
+    const impact=coverImpact(camera.position,aimPoint);
+    if(!impact&&!hit&&direction.y<0) {
+      const t=-camera.position.y/direction.y;
+      if(t<75)aimPoint.copy(camera.position).addScaledVector(direction,t);
+    }
+    if(!hit||impact){
+      const target=impact||aimPoint;
+      if(direction.y<0&&target.y<0)target.copy(camera.position).addScaledVector(direction,-camera.position.y/direction.y);
+      if(impact||target.y<.001)impactMark(target);
+    }
+    if(!coverImpact(camera.position,muzzle))trace(muzzle,impact||aimPoint,0xffcb76);
     const bot = impact ? null : hit?.object.userData.bot;
     if (bot) {
       bot.hp-=hitDamage;
@@ -590,7 +378,7 @@ function setup(T) {
       }
       updateHud();
     }
-    recoil=.085;
+    recoil=1;
   }
 
   function smokeBlocks(from,to) {
@@ -628,17 +416,14 @@ function setup(T) {
       const mesh=new T.Group();
       mesh.position.copy(position);
       mesh.position.y+=1.2;
-      for(let i=0;i<9;i++) {
-        const angle=i*Math.PI*2/8;
-        const spread=i===8?0:1.55;
-        const size=i===8?2.45:1.55;
-        const puff=sculpt(mesh,sphere,Math.cos(angle)*spread,i===8?.28:0,Math.sin(angle)*spread,
-          i%2?0xa9afb0:0xbabfc0,[size,size*.88,size]);
-        puff.castShadow=false;
-        puff.receiveShadow=false;
+      for(let i=0;i<17;i++){
+        const angle=i*2.4,spread=i<5?.45:1.55;
+        const puff=new T.Sprite(new T.SpriteMaterial({map:vapor,transparent:true,depthWrite:false,rotation:Math.sin(angle)*.6}));
+        puff.position.set(Math.cos(angle)*spread,Math.sin(i*3.7)*.87,Math.sin(angle)*spread);
+        puff.scale.setScalar(i<5?5:3.85);mesh.add(puff);
       }
       scene.add(mesh);
-      smokeClouds.push({mesh,radius,until:elapsed+smokeDuration});
+      smokeClouds.push({mesh,radius,created:elapsed,until:elapsed+smokeDuration});
       return;
     }
 
@@ -693,8 +478,17 @@ function setup(T) {
       }
     }
     for(let i=smokeClouds.length-1;i>=0;i--) {
-      if(elapsed<smokeClouds[i].until) continue;
-      scene.remove(smokeClouds[i].mesh);
+      const cloud=smokeClouds[i],remaining=cloud.until-elapsed;
+      if(remaining>0){
+        const scale=Math.min(1,(elapsed-cloud.created)*1.6+.12);
+        cloud.mesh.scale.setScalar(scale);cloud.radius=scale*3*Math.min(1,remaining);
+        for(const puff of cloud.mesh.children){
+          puff.material.opacity=Math.min(1,remaining*.61);
+          puff.material.rotation+=dt*.04;
+        }
+        continue;
+      }
+      removeSmoke(cloud.mesh);
       smokeClouds.splice(i,1);
     }
     smokeView.hidden=!smokeBlocks(camera.position,camera.position);
@@ -707,7 +501,9 @@ function setup(T) {
     jump=false;
     keys.clear();
     document.exitPointerLock?.();
-    title.textContent='Раунд окончен';
+    title.innerHTML='Конец <em>игры</em>';hud.hidden=true;dirty=true;
+    clearEffects();
+    for(const bot of bots)bot.model.visible=false;
     message.textContent='Противников побеждено: '+score;
     play.textContent='Заново';
     overlay.hidden=false;
@@ -729,8 +525,8 @@ function setup(T) {
       const target=camera.position;
       const blinded=elapsed<bot.blindUntil;
       const clear=!blinded && distance<18 && botCanSee(from,target);
-      bot.bar.visible=!smokeBlocks(target,from);
-      bot.health.material=material(blinded?0xffde74:0xa6f370);
+      bot.bar.visible=bot.hp<maxHealth && botCanSee(target,from);
+      bot.health.material.color.set(blinded?0xffd871:0xff7855);
 
       if (!bot.goal || elapsed>=bot.wanderUntil || pos.distanceTo(bot.goal)<1) {
         const [x,z]=maps[currentMap].spawns[Math.floor(Math.random()*maps[currentMap].spawns.length)];
@@ -751,6 +547,7 @@ function setup(T) {
       bot.phase+=dt*13;
       bot.left.rotation.x=Math.sin(bot.phase)*.46;
       bot.right.rotation.x=-bot.left.rotation.x;
+      bot.model.updateMatrixWorld(true);
       bot.bar.rotation.y=Math.atan2(player.x-pos.x,player.z-pos.z)-bot.model.rotation.y;
 
       if(clear && elapsed>=bot.nextShot) {
@@ -774,7 +571,10 @@ function setup(T) {
     const forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS'));
     const strafe=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));
     const length=Math.hypot(forward,strafe)||1;
-    const speed=(aiming?4.1:6.7)*dt/length;
+    const crouch=keys.has('KeyC');
+    stance+=((crouch?.54:0)-stance)*Math.min(1,dt*15);
+    const speed=(crouch?2.45:aiming?3.7:6.25)*dt/length;
+    if(reloadUntil&&elapsed>=reloadUntil){reloadUntil=0;ammo=30;reloadLabel.hidden=true;updateHud();}
     const floor=floorAt(player.x,player.z,player.y);
     if(jump && player.y<=floor+.001) vy=6.9;
     jump=false;
@@ -785,17 +585,18 @@ function setup(T) {
     move(player,(strafe*Math.cos(yaw)-forward*Math.sin(yaw))*speed,
       (-strafe*Math.sin(yaw)-forward*Math.cos(yaw))*speed,.34,Math.min(oldY,player.y));
     camera.position.copy(player);
-    camera.position.y+=eye;
+    camera.position.y+=eye-stance;
     camera.rotation.set(pitch,yaw,0,'YXZ');
-    camera.fov+=( (aiming?49:74)-camera.fov )*Math.min(1,dt*14);
+    camera.fov+=( (aiming&&!reloadUntil?47:69)-camera.fov )*Math.min(1,dt*14);
     camera.updateProjectionMatrix();
     recoil*=Math.exp(-dt*12);
-    const sway=(forward||strafe) ? Math.sin(elapsed*13)*.013 : 0;
-    blaster.position.set(aiming?.03:.29,(aiming?-.19:-.25)+sway,-.58+recoil);
-    scene.updateMatrixWorld(true);
+    const sunlit=!coverImpact(camera.position,camera.position.clone().addScaledVector(sunDir,55));
+    pose(dt,elapsed,aiming,!!(forward||strafe),recoil,reloadUntil?1-(reloadUntil-elapsed)/reloadTime:0,sunlit,camera.aspect);
+    crosshair.classList.toggle('aim',aiming&&!reloadUntil);
+    camera.updateMatrixWorld(true);
     if(firing && elapsed>=shotAt) {
       playerShot();
-      shotAt=elapsed+.17;
+      shotAt=elapsed+.112;
     }
     updateGrenades(dt);
     updateBots(dt);
@@ -817,32 +618,34 @@ function setup(T) {
     }
   }
 
-  function drawRadar() {
-    if(!radar) return;
-    radar.clearRect(0,0,160,160);
-    radar.fillStyle=currentMap==='city'?'#3e4c54':'#5f5545';
-    radar.fillRect(6,6,148,148);
-    const project=value=>80+value*3.25;
-    radar.fillStyle='#cec5b2';
-    for(const {x,z,w,d} of obstacles) {
-      radar.fillRect(project(x-w/2),project(z-d/2),w*3.25,d*3.25);
-    }
-    radar.save();
-    radar.translate(project(player.x),project(player.z));
-    radar.rotate(-yaw);
-    radar.fillStyle='#78fbc1';
-    radar.beginPath();
-    radar.moveTo(0,-7);
-    radar.lineTo(4,5);
-    radar.lineTo(0,3);
-    radar.lineTo(-4,5);
-    radar.closePath();
-    radar.fill();
-    radar.restore();
-  }
 
+  radar.scale(2,2);
+  function drawRadar(){
+    radar.clearRect(0,0,160,160);
+    radar.save();
+    radar.beginPath();radar.arc(80,80,78,0,Math.PI*2);radar.clip();
+    radar.fillStyle='#10181fd6';radar.fillRect(0,0,160,160);
+    radar.translate(80,80);radar.rotate(yaw);
+    radar.scale(4.6,4.6);radar.translate(-player.x,-player.z);
+    radar.fillStyle='#69737899';radar.fillRect(-22,-22,44,44);
+    for(const {x,z,w,d,h} of obstacles){
+      radar.fillStyle=h<2?'#b39a69':'#25313b';
+      radar.fillRect(x-w/2,z-d/2,w,d);
+      radar.strokeStyle='#c9d4db99';radar.lineWidth=.14;radar.strokeRect(x-w/2,z-d/2,w,d);
+    }
+    for(const bot of bots){
+      if(!bot.model.visible)continue;
+      const pos=bot.model.position.clone();pos.y=1.5;
+      if(!botCanSee(camera.position,pos))continue;
+      radar.fillStyle='#ff754f';radar.beginPath();radar.arc(pos.x,pos.z,.68,0,Math.PI*2);radar.fill();
+    }
+    radar.restore();
+    radar.strokeStyle='#e7e4d759';radar.lineWidth=1.4;radar.beginPath();radar.arc(80,80,78,0,Math.PI*2);radar.stroke();
+    radar.fillStyle='#ffe19835';radar.beginPath();radar.moveTo(80,80);radar.arc(80,80,43,-2.36,-.78);radar.fill();
+    radar.fillStyle='#ffcd62';radar.beginPath();radar.moveTo(80,72);radar.lineTo(85,86);radar.lineTo(80,83);radar.lineTo(75,86);radar.fill();
+  }
   function resize() {
-    renderer.setSize(arena.clientWidth,arena.clientHeight,false);
+    dirty=true;renderer.setSize(arena.clientWidth,arena.clientHeight,false);
     camera.aspect=arena.clientWidth/Math.max(1,arena.clientHeight);
     camera.updateProjectionMatrix();
   }
@@ -856,8 +659,8 @@ function setup(T) {
   }
 
   play.addEventListener('click',()=>{
-    if(!started || hp===0 || currentMap!==mapSelect.value) {
-      if(currentMap!==mapSelect.value) buildMap(mapSelect.value);
+    if(!started || hp===0 || currentMap!==selected) {
+      if(currentMap!==selected){currentMap=selected;buildMap(selected);}
       reset();
     }
     started=true;
@@ -872,15 +675,18 @@ function setup(T) {
     }
   });
   document.addEventListener('pointerlockerror',lockError);
+  let lockTime=0;
   document.addEventListener('pointerlockchange',()=>{
+    lockTime=performance.now();
     playing=document.pointerLockElement===canvas && hp>0;
     keys.clear();
     firing=false;
     aiming=false;
     jump=false;
     overlay.hidden=playing;
-    hud.hidden=!started;
-    if(!playing && hp>0) {
+    hud.hidden=!playing;dirty=true;
+    if(!playing && hp>0 && started) {
+      smokeView.hidden=true;
       title.textContent='Пауза';
       message.textContent='Нажми «Продолжить», чтобы вернуться на арену.';
       play.textContent='Продолжить';
@@ -888,13 +694,16 @@ function setup(T) {
   });
   document.addEventListener('mousemove',event=>{
     if(!playing) return;
+    // Some browsers emit an artificial jump when locking or entering full screen.
+    if(performance.now()-lockTime<160 || Math.hypot(event.movementX,event.movementY)>380)return;
     const sensitivity=aiming?.00115:.00215;
     yaw-=event.movementX*sensitivity;
     pitch=Math.max(-1.48,Math.min(1.48,pitch-event.movementY*sensitivity));
   });
   document.addEventListener('keydown',event=>{
-    if(!playing || !['KeyW','KeyA','KeyS','KeyD','Space','KeyG','KeyF'].includes(event.code)) return;
+    if(!playing || !['KeyW','KeyA','KeyS','KeyD','Space','KeyG','KeyF','KeyR','KeyC'].includes(event.code)) return;
     event.preventDefault();
+    if(event.code==='KeyR'){reload();return;}
     if(event.code==='KeyG' || event.code==='KeyF') {
       if(!event.repeat) throwGrenade(event.code==='KeyG'?'smoke':'flash');
       return;
@@ -927,20 +736,66 @@ function setup(T) {
     if(playing) document.exitPointerLock?.();
   });
 
-  buildMap(mapSelect.value);
-  reset();
-  camera.position.set(0,eye,17);
-  blaster.position.set(.29,-.25,-.58);
+
+  const preview=new T.PerspectiveCamera(54,1,.05,160);
+  function render(){
+    const menu=!started||hp<=0;
+    const cam=menu?preview:camera;
+    if(menu){
+      preview.aspect=camera.aspect;
+      preview.fov=preview.aspect<1?72:54;
+      preview.position.set(-1.92,1.58,15.8);
+      preview.lookAt(-4.3,3.54,1.48);
+      if(currentMap==='city'){
+        preview.position.set(3.2,1.54,15.6);
+        preview.lookAt(-3.35,3.17,1.5);
+      }
+      preview.updateProjectionMatrix();
+    }
+    sky.position.copy(cam.position);
+    renderer.clear();
+    renderer.render(scene,cam);
+    if(!menu){renderer.clearDepth();renderer.render(view,lens);}
+  }
+  for(const button of mapButtons){
+    button.disabled=false;
+    button.onclick=()=>{
+      selected=selected==='fort'?'city':'fort';
+      $('#mapName').textContent=selected==='fort'?'Песчаная крепость':'Городские дворы';
+      if(!started||hp<=0){
+        currentMap=selected;buildMap(selected);
+        for(const bot of bots)bot.model.visible=false;
+        dirty=true;
+      }else{
+        play.textContent=selected===currentMap?'Продолжить':'Новый раунд';
+        message.textContent=selected===currentMap?'Нажми «Продолжить», чтобы вернуться на арену.':'При смене карты счёт начнётся с нуля.';
+      }
+    };
+  }
+  buildMap(currentMap);
+  for(const bot of bots)bot.model.visible=false;
+  message.textContent='Один против трёх ботов. Набери как можно больше очков за одну жизнь.';
   play.disabled=false;
   let previous=performance.now();
-  function frame(now) {
-    const dt=Math.min(.034,(now-previous)/1000);
+  // Avoid shading the menu when nothing moved. Lower the pixel budget on
+  // integrated GPUs when frame time stays high for a sustained interval.
+  let frameCount=0, budget=0, lowered=false;
+  function frame(now){
+    const dt=Math.max(0,Math.min(.05,(now-previous)/1000));
     previous=now;
-    if(playing) {
-      step(dt);
-      drawRadar();
+    if(playing){
+      step(dt);drawRadar();
+      if(!lowered){
+        budget+=dt;frameCount++;
+        if(frameCount>=64){
+          if(budget>2.1){
+            renderer.setPixelRatio(.83);resize();lowered=true;
+          }
+          budget=0;frameCount=0;
+        }
+      }
     }
-    renderer.render(scene,camera);
+    if(playing||dirty){render();dirty=false;}
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
