@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Сухой ветер — Игры Кирилла</title>
+<link rel="preload" href="cover.webp" as="image">
+<link rel="stylesheet" href="style.css">
+<script src="peer.js" defer></script>
+</head>
+<body>
+<main id="game">
+<div id="screen"></div>
+<div id="hud" hidden>
+  <div id="blood"></div>
+  <div id="score"><strong id="gold">0</strong><section><b id="timer"></b><small id="alive"></small></section><strong id="blue">0</strong></div>
+  <canvas id="map" width="384" height="384"></canvas>
+  <div id="side"></div>
+  <div id="feed"></div>
+  <div id="focus"><i></i></div>
+  <div id="hint"></div><div id="bar" hidden><div></div></div>
+  <div id="notice"></div>
+  <div id="health"></div>
+  <div id="belt"></div>
+  <div id="weapon"></div>
+  <div id="veil"></div>
+  <div id="flash"></div>
+  <div id="table" hidden></div>
+</div>
+<div id="menu">
+  <header><a href="../../index.html" id="back">‹　Игры Кирилла</a>
+    <div class="tools"><button id="help">Управление</button>
+    <button id="mute" aria-label="Выключить звук"><span class="speaker"></span></button><input id="volume" aria-label="Громкость" type="range" min="0" max="100" value="58"></div>
+  </header>
+  <article>
+    <section id="main">
+      <h1>Сухой <span>ветер</span></h1>
+      <p class="meta">Альмира　<span>/</span>　Перехват　<span>/</span>　3 × 3</p>
+      <div class="actions">
+        <button id="online" class="primary" disabled>Загрузка…</button>
+        <button id="solo" disabled>Матч с ботами</button>
+        <button id="range" disabled>Тренировка гранат</button>
+      </div>
+    </section>
+    <section id="network" hidden>
+      <h2>Игра по сети</h2>
+      <div class="actions">
+        <button class="primary" id="create">Создать комнату</button>
+        <form id="joinForm"><input id="code" aria-label="Код комнаты" placeholder="Код комнаты" autocomplete="off" maxlength="12" spellcheck="false"><button>Войти</button></form>
+      </div>
+      <p>До шести игроков. Ведущий остаётся в игре до конца матча. Остальные места займут боты.</p>
+      <button class="text" id="direct">Прямое соединение для двоих</button>
+      <button class="back">‹　Назад</button>
+    </section>
+    <section id="connecting" hidden><h2>Соединение…</h2><button class="back">Отмена</button></section>
+    <section id="pairing" hidden>
+      <h2>Напрямую</h2>
+      <p id="pairText">Если вход по коду недоступен, обменяйтесь приглашением и ответом в личной переписке.</p>
+      <div class="actions"><button id="offer" class="primary">Создать приглашение</button>
+      <textarea id="out" readonly aria-label="Ключ подключения" hidden></textarea>
+      <button id="copyPair" hidden>Скопировать</button>
+      <textarea id="incoming" placeholder="Вставь приглашение друга" aria-label="Входящий ключ"></textarea>
+      <button id="accept">Ответить на приглашение</button></div>
+      <button class="back">‹　Назад</button>
+    </section>
+    <section id="lobby" hidden>
+      <h2>Комната</h2>
+      <div id="invite"><b id="roomCode"></b><button id="copy">Скопировать ссылку</button></div>
+      <div id="players"></div><p id="wait"></p>
+      <button class="primary" id="start">Начать матч</button>
+      <button class="back">Покинуть комнату</button>
+    </section>
+    <section id="pause" hidden>
+      <h2 id="pauseTitle">Пауза</h2>
+      <p id="pauseText"></p>
+      <div class="actions"><button class="primary" id="resume">Продолжить</button>
+      <button id="pauseInvite">Скопировать ссылку</button><button id="leave">Выйти из матча</button></div>
+    </section>
+    <section id="over" hidden>
+      <h2 id="result"></h2><p id="finalScore"></p>
+      <div class="actions"><button class="primary" id="again">Сыграть ещё</button><button class="back">В меню</button></div>
+    </section>
+    <p id="status" role="status"></p>
+  </article>
+  <footer>До 4 побед <i></i> Атака включает маяк на A или B, защита мешает.</footer>
+</div>
+<dialog id="guide">
+  <form method="dialog"><button aria-label="Закрыть">×</button></form>
+  <h2>Управление</h2>
+  <p>Атака удерживает E внутри круга 3 секунды, затем защищает маяк 32 секунды. Защита отключает его за 4 секунды. До активации можно выиграть, устранив всех соперников.</p>
+  <dl>
+    <dt>Движение · тихий шаг</dt><dd>W A S D · Shift</dd>
+    <dt>Прыжок · присесть</dt><dd>Пробел · C</dd>
+    <dt>Стрельба · прицел</dt><dd>ЛКМ · ПКМ</dd>
+    <dt>Карабин · перезарядка</dt><dd>1 · R</dd>
+    <dt>Осколочная · дымовая</dt><dd>2 · 3</dd>
+    <dt>Световая · ложная</dt><dd>4 · 5</dd>
+    <dt>Бросок · короткий бросок</dt><dd>ЛКМ · ПКМ</dd>
+    <dt>Маяк · таблица · меню</dt><dd>E · Tab · Esc</dd>
+  </dl>
+  <p>Выбери гранату, чтобы увидеть траекторию. Удерживай Shift для показа короткого броска. Световая ослепляет на 5 секунд, даже союзников и тебя.</p>
+</dialog>
+</main>
+<script type="module" src="game.js"></script>
+</body>
+</html>
