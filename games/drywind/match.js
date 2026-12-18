@@ -144,6 +144,18 @@ export function geometry(bounds){
   }
   return {cast,move,visible,toss,fly,arc,waypoint,floor};
 }
+// Zone, left/right, bottom/top, back/front. Arms follow the raised elbows.
+const hitboxes=[
+  ['head',-.157,.157,1.42,1.81,-.077,.24],
+  ['body',-.222,.222,.826,1.42,-.19,.233],
+  ['legs',-.212,.212,0,.826,-.124,.162],
+  ...[-1,1].flatMap(side=>[
+    ['arms',side*.266-.094,side*.266+.094,1.06,1.42,.005,.235],
+    ['arms',side*.268-.083,side*.268+.083,1.06,1.245,.23,.341],
+    ['arms',side*.179-.083,side*.179+.083,1.158,1.31,.284,side>0?.36:.485],
+    ['arms',side*.09-.05,side*.09+.05,1.24,1.392,.31,side>0?.398:.61]
+  ])
+];
 export function makeMatch(geo,human,practice,emit){
   const state={score:[0,0],round:0,stage:'ready',players:[],grenades:[],smokes:[],decoys:[],time:0,site:-1,clock:0,practice};
   let serial=0,plan=0,beep=0;
@@ -197,23 +209,29 @@ export function makeMatch(geo,human,practice,emit){
     const r=()=>spread*(Math.random()*2-1);
     const dir=direction(p.yaw+r(),p.pitch+r()),src=eye(p);
     const h=geo.cast(src,dir,88);
-    let target,head=false;
+    let target,zone;
     for(const q of state.players){
       if(!q.hp||q.team===p.team)continue;
-      const top=eye(q);
-      for(const [dy,radius] of [[0,.177],[-.29,.257],[-.56,.252],[-.81,.213],[-1.09,.186],[-1.41,.174]]){
-        const center={...top,y:top.y+dy*(1-q.low*.35)};
-        const rel=diff(center,src),proj=dot(rel,dir);
-        const delta=radius**2-dot(rel,rel)+proj*proj;
-        if(delta<0||proj<=0)continue;
-        const t=proj-Math.sqrt(delta);
-        if(t<h.t){target=q;head=dy===0;h.t=t;h.pos=add(src,dir,t);}
+      const cs=Math.cos(q.yaw),sn=Math.sin(q.yaw),scale=1-.307*q.low;
+      const x=src.x-q.x,z=src.z-q.z;
+      // Transform the shot into the model's standing, local coordinate frame.
+      const origin=[-cs*x+sn*z,(src.y-q.y)/scale,-sn*x-cs*z];
+      const ray=[-cs*dir.x+sn*dir.z,dir.y/scale,-sn*dir.x-cs*dir.z];
+      boxes:for(const [part,...limits] of hitboxes){
+        let near=0,far=h.t;
+        for(let i=0;i<3;i++){
+          const low=limits[i*2]-origin[i],high=limits[i*2+1]-origin[i],v=ray[i];
+          if(Math.abs(v)<1e-8){if(low>0||high<0)continue boxes;continue;}
+          near=Math.max(near,(v>0?low:high)/v);
+          far=Math.min(far,(v>0?high:low)/v);
+          if(near>far)continue boxes;
+        }
+        if(near<h.t){target=q;zone=part;h.t=near;h.pos=add(src,dir,near);}
       }
     }
-    sound('shot',src,{id:p.id,gun:p.gun,to:h.pos,axis:target?'':h.axis,sign:h.sign});
+    sound('shot',src,{id:p.id,gun:p.gun,zone,to:h.pos,axis:target?'':h.axis,sign:h.sign});
     if(target){
-      const damage=head?w.head:w.damage;
-      harm(target,p,isBot?Math.round(damage*(head?.3:.5)):damage,0,head);
+      harm(target,p,w[zone]??w.damage,0,zone==='head');
     }
     if(!p.ammo)reload(p);
   }

@@ -147,7 +147,7 @@ export function arsenal(T,scene){
   box(gun,0,-.028,.304,.094,.124,.193,0x303638,0,.014);
   box(gun,0,-.115,.078,.052,.156,.078,black,0,.009).rotation.x=-.26;
   box(gun,0,-.054,-.082,.08,.083,.12,0x2b3136,1,.006);
-  box(gun,0,.002,-.273,.074,.091,.252,0xb08a5f,1,.013);
+  box(gun,0,.002,-.273,.074,.091,.252,0x3c474c,1,.013);
   box(gun,0,.046,-.108,.039,.021,.542,black,1,.003);
   for(let i=0;i<38;i++)box(gun,0,.059,.167-i*.0146,.046,.009,.0083,0x4b5155,1,.0015);
   for(const s of [-1,1]){
@@ -171,19 +171,15 @@ export function arsenal(T,scene){
   box(gun,0,.028,-.398,.035,.086,.036,black,1,.003);
   box(gun,0,.068,-.398,.006,.035,.007,metal,1);
   for(const s of [-1,1])box(gun,s*.015,.066,-.398,.005,.044,.025,metal,1).rotation.z=-s*.12;
-  // Open optical sight with a transparent aperture.
-  box(gun,0,.07,-.018,.076,.026,.097,metal,1,.004);
-  for(const s of [-1,1]){
-    box(gun,.032*s,.101,-.016,.01,.062,.045,0x282d33,1,.004);
-    box(gun,.025*s,.131,-.016,.012,.026,.045,metal,1,.003).rotation.z=s*.7;
-    tube(gun,[s*.034,.1,-.016],[s*.046,.1,-.016],.015,edge,1,.015,24);
-    tube(gun,[s*.046,.1,-.016],[s*.047,.1,-.016],.009,black,1,.009,12);
-    box(gun,.03*s,.091,.007,.004,.009,.002,0xecad58,3);
+  // Raised carry handle and rear magazine.
+  box(gun,0,.112,-.096,.055,.033,.438,metal,1,.006);
+  for(const z of [.105,-.293]){
+    box(gun,0,.079,z,.051,.082,.043,black,1,.006).rotation.x=z>0?-.38:.38;
   }
-  box(gun,0,.139,-.016,.047,.009,.045,metal,1,.003);
-  box(gun,0,.079,.005,.039,.011,.01,black,1,.002);
-  const lensPane=new T.Mesh(new T.PlaneGeometry(.056,.05),new T.MeshBasicMaterial({color:0x5de4f9,transparent:true,opacity:.105,depthWrite:false}));
-  lensPane.position.set(0,.106,-.025);classic.add(lensPane);
+  for(const z of [.094,-.295])for(const side of [-1,1])
+    box(gun,side*.018,.14,z,.009,.029,.026,black,1,.002);
+  box(gun,0,.14,-.293,.004,.021,.009,edge,1,.001);
+  box(gun,0,-.116,-.027,.049,.128,.071,black,0,.007);
   for(let i=0;i<2;i++){
     const x=i?.019:-.019;
     tube(gun,[x,.07,.029],[x,.07,.035],.005,edge,1,.005,16);
@@ -200,10 +196,10 @@ export function arsenal(T,scene){
   batch(T,gun);
   const plate=document.createElement('canvas');plate.width=512;plate.height=128;
   const ink=plate.getContext('2d');ink.fillStyle='#ccc9b8';ink.font='bold 56px monospace';
-  ink.fillText('K-17  //  03',4,56);ink.font='36px monospace';ink.fillText('DRY WIND   7146',5,109);
+  ink.fillText('FAMAS  //  03',4,56);ink.font='36px monospace';ink.fillText('DRY WIND   7146',5,109);
   const label=new T.Mesh(new T.PlaneGeometry(.084,.021),new T.MeshStandardMaterial({map:new T.CanvasTexture(plate),alphaTest:.32}));
   label.rotation.y=-pi/2;label.position.set(-.042,.018,.016);classic.add(label);
-  const mag=group(classic,0,-.083,-.081);
+  const mag=group(classic,0,-.083,.22);
   box(mag,0,-.092,-.018,.062,.204,.102,0x333b40,1,.007).rotation.x=.17;
   for(let i=0;i<6;i++)box(mag,0,-.045-i*.027,-.008-i*.0046,.065,.008,.106,black,0,.002).rotation.x=.17;
   batch(T,mag);
@@ -399,7 +395,7 @@ export function arsenal(T,scene){
     for(const k of Object.keys(rack))rack[k].visible=k===id;
     arm.visible=!side;hands.visible=side;
     flash.position.z=muzzles[id];
-    const sight=side?.061:id==='ak'?.084:id==='ump'?.101:.108;
+    const sight=side?.061:id==='ak'?.084:id==='ump'?.101:.152;
     aim+=((aiming&&!reload?1:0)-aim)*(1-Math.exp(-dt*17));
     const wave=walking?Math.sin(time*12.7):0,bob=walking?Math.cos(time*6.35):0;
     const shift=Math.sin(pi*reload);

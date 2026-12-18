@@ -3,12 +3,12 @@ export const buyTime=10,initialCash=800,killPay=300,winPay=2000,lossPay=1400;
 export const guns={
   usp:  {name:'USP',         price:0,   mag:12,damage:32,head:100,interval:.17, reload:1.45,recoil:.56,side:true},
   tec:  {name:'Tec-9',       price:500, mag:18,damage:34,head:100,interval:.12, reload:1.62,recoil:.69,side:true},
-  eagle:{name:'Desert Eagle',price:700, mag:7, damage:61,head:175,interval:.29, reload:1.9, recoil:1.34,side:true},
-  ump:  {name:'UMP-45',      price:1200,mag:25,damage:25,head:83, interval:.088,reload:1.85,recoil:.68,auto:true},
-  k17:  {name:'Карабин K-17',price:2100,mag:30,damage:27,head:100,interval:.105,reload:1.65,recoil:.88,auto:true},
+  eagle:{name:'Desert Eagle',price:700, mag:7, damage:61,head:100,interval:.29, reload:1.9, recoil:1.34,side:true},
+  ump:  {name:'UMP-45',      price:1200,mag:25,damage:25,head:75, interval:.088,reload:1.85,recoil:.68,auto:true},
+  k17:  {name:'FAMAS',price:2100,mag:30,damage:25,head:50,arms:40,legs:35,interval:.105,reload:1.65,recoil:.88,auto:true},
   ak:   {name:'АК-47',       price:2700,mag:30,damage:36,head:140,interval:.1,  reload:2.33,recoil:1.1, auto:true},
-  ssg:  {name:'SSG-47',      price:1750,mag:10,damage:78,head:195,interval:.9,  reload:2.5, recoil:1.25,scope:23},
-  awp:  {name:'AWP',         price:4750,mag:5, damage:115,head:245,interval:1.43,reload:3.1, recoil:1.75,scope:15}
+  ssg:  {name:'SSG-47',      price:1750,mag:10,damage:50,head:100,arms:83,legs:33,interval:.9,  reload:2.5, recoil:1.25,scope:23},
+  awp:  {name:'AWP',         price:4750,mag:5, damage:100,head:100,interval:1.43,reload:3.1, recoil:1.75,scope:15}
 };
 export const ordnance={
   frag:{name:'Осколочная',price:300,slot:1,detail:'Взрыв'},
