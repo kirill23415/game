@@ -1,3 +1,4 @@
+import {makeSquad} from './fighters.js';
 import {guns} from './economy.js';
 import {batch} from './world.js';
 export function arsenal(T,scene){
@@ -56,82 +57,6 @@ export function arsenal(T,scene){
   const dc=contact.getContext('2d'),fade=dc.createRadialGradient(32,32,1,32,32,32);
   fade.addColorStop(0,'#1c130d');fade.addColorStop(1,'#1c130d00');dc.fillStyle=fade;dc.fillRect(0,0,64,64);
   const sole=new T.CanvasTexture(contact);
-  function operator(i){
-    const model=group(scene),body=group(model),gear=group(model);
-    const sand=i%2?0x345268:0xb88b57,sleeve=i%2?0x254967:0x735542,band=i%2?0x49ccff:0xff8126;
-    const legs=[-1,1].map(s=>{
-      const leg=group(model,s*.121,.861,0);
-      leg.rotation.z=s*.072;
-      tube(leg,[0,-.02,0],[0,-.42,.053],.112,sleeve,0,.088);
-      ball(leg,0,-.4,.046,.09,.11,.099,sleeve);
-      tube(leg,[0,-.43,.037],[0,-.77,-.008],.085,sleeve,0,.068);
-      box(leg,0,-.438,.122,.136,.18,.073,0x343838,0,.027);
-      box(leg,s*.082,-.21,.009,.071,.18,.177,sand,0,.018);
-      box(leg,s*.085,-.153,.012,.077,.055,.18,0x665a45);
-      box(leg,0,-.761,.046,.167,.162,.277,0x302d28,0,.034);
-      box(leg,0,-.829,.043,.178,.044,.287,black,0,.012);
-      batch(T,leg);
-      return leg;
-    });
-    ball(body,0,.873,0,.235,.141,.15,sleeve);
-    tube(body,[0,.9,0],[0,1.399,.045],.209,sleeve,0,.254).scale.z=.64;
-    box(body,0,1.169,.048,.436,.449,.335,sand,0,.052);
-    box(body,0,1.18,-.147,.337,.385,.134,0x504736,0,.038);
-    box(body,0,.943,0,.47,.091,.336,rubber,0,.02);
-    for(const s of [-1,1]){
-      box(body,s*.13,1.364,.047,.085,.126,.31,0x4c4942,0,.02);
-      box(body,s*.239,.962,-.01,.082,.158,.203,0x453e30,0,.016);
-    }
-    for(let k=-1;k<=1;k++){
-      box(body,.114*k,1.095,.228,.101,.17,.073,0x65593f,0,.012);
-      box(body,.114*k,1.144,.266,.093,.055,.018,sand);
-    }
-    // Helmet, balaclava, tinted goggles and earpieces.
-    ball(body,0,1.568,.083,.139,.179,.137,0x2d3031);
-    tube(body,[0,1.389,.062],[0,1.491,.065],.127,0x363938);
-    ball(body,0,1.688,.07,.159,.119,.162,sand);
-    box(body,0,1.655,.098,.317,.053,.324,sand,0,.024);
-    box(body,0,1.591,.204,.259,.087,.07,black,0,.028);
-    for(const s of [-1,1]){
-      ball(body,s*.061,1.591,.234,.059,.034,.014,0x93562d,2);
-      ball(body,s*.15,1.57,.063,.042,.08,.063,0x343331);
-      box(body,s*.149,1.681,.085,.021,.043,.134,0x625338);
-    }
-    box(body,0,1.681,.244,.056,.076,.022,rubber);
-    for(const s of [-1,1]){
-      const arm=[s*.223,1.351,.079],elbow=[s*.298,1.133,.239],hand=s>0?[.061,1.292,.34]:[.022,1.343,.565];
-      ball(body,...arm,.094,.104,.116,sleeve);
-      tube(body,arm,elbow,.094,sleeve,0,.075);
-      tube(body,arm,[s*.247,1.279,.13],.101,band,3);
-      ball(body,...elbow,.078,.076,.08,sleeve);
-      tube(body,elbow,hand,.074,sleeve,0,.05);
-      ball(body,...hand,.057,.066,.082,rubber);
-    }
-    gear.position.set(.057,1.39,.345);
-    gear.rotation.y=pi;gear.scale.setScalar(.81);
-    let shown=null;
-    function wield(id){
-      if(shown===id)return;
-      gear.clear();shown=id;
-      gear.add(rack[id].clone());gear.children[0].visible=true;
-    }
-    
-    box(body,0,1.297,.214,.22,.036,.012,band,3);
-    box(body,0,1.253,-.219,.24,.046,.017,band,3);
-    batch(T,body);
-    const muzzle=group(model,.057,1.388,.825);
-    const hitParts=[...body.children,...legs[0].children,...legs[1].children];
-    const shadow=new T.Mesh(new T.PlaneGeometry(.88,.7),new T.MeshBasicMaterial({map:sole,transparent:true,opacity:.61,depthWrite:false}));
-    shadow.position.y=.006;shadow.rotation.x=-pi/2;model.add(shadow);
-    const bar=group(model,0,1.987,0);
-    const bg=new T.Mesh(new T.BoxGeometry(.61,.052,.014),new T.MeshBasicMaterial({color:0x1d1c19}));
-    const health=new T.Mesh(new T.BoxGeometry(.57,.024,.016),new T.MeshBasicMaterial({color:0xf78053}));
-    health.position.z=.006;bar.add(bg,health);
-    const bot={model,bar,health,wield,left:legs[0],right:legs[1],muzzle,hitParts,phase:i*1.7,hp:100};
-    for(const part of hitParts)part.userData.bot=bot;
-    return bot;
-  }
-
   // Render the first-person model with its own depth buffer and field of view.
   const view=new T.Scene(),lens=new T.PerspectiveCamera(64,1,.012,4);
   const blaster=group(view),classic=group(blaster),gun=group(classic);
@@ -390,7 +315,8 @@ export function arsenal(T,scene){
   }
   batch(T,hands);
   let aim=0;
-  function pose(dt,time,aiming,walking,kick,reload,sunlit,aspect,id='k17'){
+  function pose(dt,time,aiming,walking,kick,reload,sunlit,aspect,id='k17',team=0){
+    gloves(team);
     const side=!!guns[id].side;
     for(const k of Object.keys(rack))rack[k].visible=k===id;
     arm.visible=!side;hands.visible=side;
@@ -437,6 +363,37 @@ export function arsenal(T,scene){
     fist.position.set(.163,-.17+Math.sin(t*3)*.004+throwing*.12,-.38-throwing*.18);
     fist.rotation.set(throwing*.85,-.44,-.16);
   }
+  // Keep the gun materials shared while changing the local player's uniform.
+  const variations=[];
+  const palms=new Map([
+    [0x635b4b,[0xbc805c,0xcf9676]],[0x645e4b,[0xbd815e,0xd29976]],
+    [0x534c3e,[0xbb805c,0xd19774]],[0x3e4543,[0xbd845d,0xcd916c]],
+    [0x25292e,[0x25292e,0x383c28]],[0x292e31,[0x292e31,0xc58a66]],
+    [0x34373a,[0x34373a,0x424634]],[0x252a2d,[0x252a2d,0x353825]],
+    [0x303639,[0x303639,0x454931]],[0x2c3032,[0x2c3032,0xce966e]],
+    [0x2d3539,[0x2d3539,0x4c5136]],[0x333738,[0x333738,0x50533a]],
+    [0x444740,[0x444740,0x7d7149]],[0x232728,[0x232728,0x31331e]]
+  ]);
+  const tint=new T.Color();
+  for(const g of [arm,hands,fist])for(const mesh of g.children){
+    if(!mesh.isMesh)continue;
+    const geometry=mesh.geometry,orig=geometry.attributes.color;
+    const variants=[orig.clone(),orig.clone()];
+    for(let i=0;i<orig.count;i++){
+      const colors=palms.get(tint.fromBufferAttribute(orig,i).getHex());
+      if(colors)for(let team=0;team<2;team++){
+        tint.setHex(colors[team]);variants[team].setXYZ(i,tint.r,tint.g,tint.b);
+      }
+    }
+    variations.push({geometry,variants});
+  }
+  let uniform=-1;
+  function gloves(team){
+    if(team===uniform)return;
+    uniform=team;
+    for(const {geometry,variants} of variations)geometry.setAttribute('color',variants[team]);
+  }
+  const operator=makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,sole});
   return {operator,pose,view,lens,blaster,equip,cans,rack};
 
 }

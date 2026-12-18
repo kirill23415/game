@@ -319,9 +319,49 @@ function pump(){
   }
 }
 setInterval(pump,12);
+const gallery=$('#fighters'),zoom=$('#closer');
+let portrait=false,turn=0,from=null,displayTime=0;
+function closeGallery(){
+  gallery.hidden=true;menu.hidden=false;from=null;
+  if(new URLSearchParams(location.search).get('view')==='fighters'){
+    const url=new URL(location.href);url.searchParams.delete('view');history.replaceState(null,'',url);
+  }
+  $('#showTeams').focus();
+}
+function openGallery(){
+  if(!view||state||link)return;
+  turn=0;portrait=false;displayTime=0;zoom.textContent='Крупный план';
+  gallery.classList.remove('portrait');menu.hidden=true;gallery.hidden=false;
+  $('#goBack').focus();
+}
+$('#showTeams').onclick=openGallery;
+$('#goBack').onclick=closeGallery;
+zoom.onclick=()=>{
+  portrait=!portrait;
+  gallery.classList.toggle('portrait',portrait);
+  zoom.textContent=portrait?'В полный рост':'Крупный план';
+};
+gallery.onpointerdown=e=>{
+  if(e.target.closest('button'))return;
+  from=e.clientX;gallery.setPointerCapture(e.pointerId);
+};
+gallery.onpointermove=e=>{
+  if(from===null)return;
+  turn+=(e.clientX-from)*.012;from=e.clientX;
+};
+gallery.onlostpointercapture=()=>from=null;
+document.addEventListener('keydown',e=>{
+  if(gallery.hidden)return;
+  if(e.code==='Escape')closeGallery();
+  if(e.code==='ArrowRight')turn+=.155;
+  if(e.code==='ArrowLeft')turn-=.155;
+});
 let previous=performance.now();
 function frame(now){
   const dt=Math.max(.001,Math.min(.075,(now-previous)/1000));previous=now;
+  if(!gallery.hidden&&(from!==null||now-displayTime>40)){
+    view.showFighters(turn,portrait,now*.001,dt);displayTime=now;
+  }
   if(active&&state&&!finished){
     if(shopping){shop.paint(state,me);requestAnimationFrame(frame);return;}
     const dark=state.players[me].blind>0;
@@ -334,10 +374,12 @@ try{
   view=await makeView();
   for(const btn of [$('#online'),$('#solo'),$('#range')])btn.disabled=false;
   $('#online').textContent='Играть по сети';
+  $('#showTeams').disabled=false;
   const code=codeOf(location.hash.slice(1));
   if(/^[A-HJ-NP-Z2-9]{8}$/.test(code)){
     panel('network','Код из приглашения уже введён. Нажми «Войти».');$('#code').value=code;
   }
+  if(!location.hash&&new URLSearchParams(location.search).get('view')==='fighters')openGallery();
   requestAnimationFrame(frame);
 }catch(error){
   console.error(error);status.textContent='Не удалось загрузить 3D. Проверь интернет и аппаратное ускорение WebGL 2, затем обнови страницу.';$('#online').textContent='Игра недоступна';

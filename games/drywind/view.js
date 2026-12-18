@@ -112,6 +112,7 @@ export async function makeView(){
   function event(e,id,s){
     if(e.kind==='round'){clear();return;}
     if(e.kind==='shot'){
+      if(bodies[e.id])bodies[e.id].kick=1;
       if(e.id===id)kick=guns[e.gun]?.recoil||1;
       const a=new T.Vector3(e.x,e.y,e.z),b=new T.Vector3().copy(e.to);
       const d=b.clone().sub(a).normalize();
@@ -132,7 +133,7 @@ export async function makeView(){
       }
     }
     if(e.kind==='hurt'){if(e.id===id)hurt=.57;if(e.attacker===id&&id!==e.id)hit=.17;}
-    if(e.kind==='throw'&&e.id===id)toss=1;
+    if(e.kind==='throw'){if(e.id===id)toss=1;if(bodies[e.id])bodies[e.id].toss=1;}
     if(e.kind==='kill'){
       if(e.attacker===id&&id!==e.id)paid=2;
       const a=s.players[e.attacker],q=s.players[e.id];if(!a||!q)return;
@@ -264,13 +265,10 @@ export async function makeView(){
       const pos=b.model.position;
       if(!b.model.visible||dist(q,pos)>3)pos.copy(q);
       else pos.lerp(q,1-Math.exp(-dt*(remote?22:47)));
-      b.wield(q.gun);b.model.visible=true;b.model.rotation.y=Math.PI+q.yaw;
-      b.model.scale.y=1-q.low*.307;
-      b.phase+=q.moving?dt*12:0;
-      b.left.rotation.x=q.moving?Math.sin(b.phase)*.49:.07;
-      b.right.rotation.x=-b.left.rotation.x;
+      b.model.visible=true;b.model.rotation.y=Math.PI+q.yaw;
+      b.animate(q,walk,dt);
       b.bar.visible=q.team===p.team&&!inSmoke(s.smokes,eye(q),eye(p))&&geo.visible(eye(q),eye(p));
-      b.bar.position.y=2.06;b.bar.rotation.y=p.yaw-b.model.rotation.y;
+      b.bar.rotation.y=p.yaw-b.model.rotation.y;
       b.health.scale.x=q.hp/100;b.health.material.color.set(colors[q.team]);
     }
     dynamic(s,dt);
@@ -292,7 +290,7 @@ export async function makeView(){
       tip.position.set(...points[points.length-1]);
     }
     const lit=!geo.cast(camera.position,sunDir,55).axis;
-    pose(dt,walk,aim,p.moving,kick,p.reload?1-p.reload/guns[p.gun].reload:0,lit,camera.aspect,p.gun);equip(p.slot,walk,toss);
+    pose(dt,walk,aim,p.moving,kick,p.reload?1-p.reload/guns[p.gun].reload:0,lit,camera.aspect,p.gun,p.team);equip(p.slot,walk,toss);
     ui(s,p,id,ctrl);
     r.clear();r.render(scene,camera);
     if(p.hp&&!scoped){r.clearDepth();r.render(view,lens);}
@@ -304,5 +302,45 @@ export async function makeView(){
     }
   }
   function emptyObserver(p){return {yaw:p.yaw,pitch:p.pitch,aim:p.aim};}
-  return {draw,clear,event,geo,canvas,bounds};
+  let showcase;
+  function showFighters(angle,portrait,t,dt){
+    if(!showcase){
+      const stage=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,.1,18);
+      const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=900;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#0c1520';ctx.fillRect(0,0,1600,900);
+      for(const i of [0,1]){
+        const x=i?1200:400;
+        const light=ctx.createRadialGradient(x,375,5,x,375,590);
+        light.addColorStop(0,i?'#647886':'#796e5f');
+        light.addColorStop(.7,i?'#223444':'#363635');light.addColorStop(1,'#0e1922');
+        ctx.fillStyle=light;ctx.fillRect(i*800,0,800,900);
+      }
+      const floor=ctx.createLinearGradient(0,550,0,900);
+      floor.addColorStop(0,'#1d283000');floor.addColorStop(.56,'#59616a63');floor.addColorStop(1,'#0b141a');
+      ctx.fillStyle=floor;ctx.fillRect(0,550,1600,350);
+      const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;stage.background=map;
+      const key=new T.DirectionalLight(0xffefd7,2.38);key.position.set(3,5,4);
+      const rim=new T.DirectionalLight(0xd0eaff,4.4);rim.position.set(-2,3,-4);
+      stage.add(key,rim,new T.HemisphereLight(0xe4f6ff,0xd1ae8d,1.77));
+      const models=[operator(0),operator(1)];
+      for(const character of models){stage.add(character.model);character.bar.visible=false;}
+      showcase={stage,lens,models};
+    }
+    const {stage,lens,models}=showcase;
+    const aspect=camera.aspect;
+    const height=portrait?Math.max(.94,1.25/aspect):Math.max(2.44,1.96/aspect);
+    const mid=portrait?1.433:.949;
+    lens.left=-height*aspect*.5;lens.right=-lens.left;lens.top=height*.5;lens.bottom=-lens.top;
+    lens.position.set(0,mid+(portrait?.21:.65),7);lens.lookAt(0,mid,0);
+    lens.updateProjectionMatrix();
+    models.forEach((b,i)=>{
+      const side=i?1:-1;
+      b.model.position.x=side*height*aspect*.25;
+      b.model.rotation.y=-side*.386+angle;
+      b.animate({gun:i?'ak':'usp',slot:0,pitch:0},t,dt,true);
+    });
+    r.clear();r.render(stage,lens);
+  }
+  return {draw,clear,event,geo,canvas,bounds,showFighters};
 }

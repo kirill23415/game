@@ -156,3 +156,19 @@ dd{text-align:right;color:var(--accent);margin-left:9px;font-weight:bold}
 #shopGrid button b,#shopGrid button strong{white-space:nowrap}
 #shopGrid button:disabled:not(.owned){opacity:.73}
 @media(min-width:671px) and (max-width:810px){#shopGrid button b{font-size:1.04em}}
+#showTeams{color:#ffbb5c;padding-right:17px;border-right:1px solid #ffffff47}
+#menu:has(#main[hidden]) #showTeams{display:none}
+#fighters{position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none;overflow:hidden;background:linear-gradient(180deg,#050f1880,transparent 16%,transparent 80%,#060f18d4);text-shadow:0 2px 6px #030c16aa}
+#fighters:active{cursor:grabbing}
+#fighters .topline{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:3vh 3vw}
+#fighters h2{margin:0;font-size:clamp(22px,4.2vh,46px);font-style:italic}
+#fighters button{font-weight:bold;font-size:clamp(11px,1.8vh,19px);border:1px solid #ffffff40;background:#0916229c;border-radius:4px;padding:.7em 1.05em;justify-self:start}
+#fighters button:hover{background:#465466}
+#fighters #closer{justify-self:end}
+.names{position:absolute;bottom:2.6vh;left:0;right:0;display:grid;grid-template-columns:1fr 1fr;pointer-events:none;text-align:center;text-transform:uppercase;font:700 clamp(20px,4.35vh,52px)/1.16 Oswald,Arial,sans-serif}
+.names span{display:block;color:var(--accent);font:700 clamp(10px,1.55vh,20px)/1.45 Arial,sans-serif;letter-spacing:.16em}
+.names div+div span{color:var(--blue)}
+.rotate{position:absolute;bottom:3.3vh;left:50%;transform:translateX(-50%);color:#e1e4e6;font-size:clamp(12px,1.85vh,17px)}
+#fighters.portrait{background:linear-gradient(#050f1887,transparent 18%,transparent 69%,#060f18e6)}
+@media(max-aspect-ratio:6/5){.rotate{bottom:14vh;font-size:11px;white-space:nowrap}.names{bottom:5vh;font-size:clamp(20px,5vw,36px)}}
+@media(max-width:670px){#showTeams{padding-right:9px}#menu header{font-size:12px}#fighters .topline{padding:2vh 2vw}#fighters button{padding:.75em .65em}}

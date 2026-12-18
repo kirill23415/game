@@ -6,8 +6,8 @@
 <title>Сухой ветер — Игры Кирилла</title>
 <link rel="preload" href="cover.webp" as="image">
 <link rel="preload" href="armory.webp?v=4" as="image">
-<link rel="stylesheet" href="style.css?v=4">
-<script type="importmap">{"imports":{"./economy.js":"./economy.js?v=4","./match.js?v=2":"./match.js?v=4","./models.js?v=2":"./models.js?v=4"}}</script>
+<link rel="stylesheet" href="style.css?v=5">
+<script type="importmap">{"imports":{"./economy.js":"./economy.js?v=4","./match.js?v=2":"./match.js?v=4","./models.js?v=2":"./models.js?v=5","./view.js?v=2":"./view.js?v=5"}}</script>
 <script src="peer.js" defer></script>
 </head>
 <body>
@@ -44,9 +44,18 @@
     </div>
   </div>
 </aside>
+<section id="fighters" aria-label="Модели бойцов" hidden>
+  <div class="topline">
+    <button id="goBack">‹　В меню</button>
+    <h2>Бойцы</h2>
+    <button id="closer">Крупный план</button>
+  </div>
+  <div class="names"><div><span>Атака</span>Террорист</div><div><span>Защита</span>Спецназ</div></div>
+  <div class="rotate">↔　Потяни, чтобы повернуть</div>
+</section>
 <div id="menu">
   <header><a href="../../index.html" id="back">‹　Игры Кирилла</a>
-    <div class="tools"><button id="help">Управление</button>
+    <div class="tools"><button id="showTeams" disabled>Бойцы</button><button id="help">Управление</button>
     <button id="mute" aria-label="Выключить звук"><span class="speaker"></span></button><input id="volume" aria-label="Громкость" type="range" min="0" max="100" value="58"></div>
   </header>
   <article>
@@ -120,6 +129,6 @@
   <p>Выбери гранату, чтобы увидеть траекторию. Удерживай Shift для показа короткого броска. Световая ослепляет на 5 секунд, даже союзников и тебя.</p>
 </dialog>
 </main>
-<script type="module" src="game.js?v=2"></script>
+<script type="module" src="game.js?v=5"></script>
 </body>
 </html>
