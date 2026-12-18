@@ -1,5 +1,5 @@
 // The simulation is the only writer of balances and loadouts.
-export const buyTime=10,initialCash=5000,killPay=300,winPay=2000,lossPay=1400;
+export const buyTime=10,initialCash=800,killPay=300,winPay=2000,lossPay=1400;
 export const guns={
   usp:  {name:'USP',         price:0,   mag:12,damage:32,head:100,interval:.17, reload:1.45,recoil:.56,side:true},
   tec:  {name:'Tec-9',       price:500, mag:18,damage:34,head:100,interval:.12, reload:1.62,recoil:.69,side:true},
