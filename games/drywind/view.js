@@ -1,8 +1,10 @@
 import {guns,money,killPay,winPay,lossPay} from './economy.js';
 import * as T from './three-r170.min.js';
-import {makeWorld,lighting,sites} from './world.js';
+import {makeWorld,lighting} from './world.js';
+import {maps,locationName} from './maps.js';
+import {makeRadar} from './radar.js';
 import {arsenal} from './models.js?v=2';
-import {clamp,eye,geometry,inSmoke,dist,teams,names} from './match.js?v=2';
+import {clamp,eye,geometry,inSmoke,dist,teams,names,interaction} from './match.js?v=2';
 const $=q=>document.querySelector(q);
 const colors=['#ffac42','#77d6ff'];
 export const calls=['Сокол','Кедр','Шторм','Север','Янтарь','Орион'];
@@ -34,16 +36,32 @@ export async function makeView(){
   const canvas=r.domElement;$('#screen').append(canvas);
   const {sun,sky}=lighting(T,scene,r),sunDir=sun.position.clone().normalize();
   const obstacles=[],bounds=[];
-  await makeWorld(T,r,scene,obstacles,bounds);
-  const geo=geometry(bounds);
+  const build=await makeWorld(T,r,scene,obstacles,bounds);
+  let geo,plan,mini;
+  function selectMap(id){
+    if(plan?.id===id)return;
+    plan=maps[id];build(plan);
+    geo=geometry(bounds,plan);
+    mini=makeRadar($('#map'),plan,obstacles,geo);
+    clear();
+  }
   const {view,lens,pose,operator,equip,cans}=arsenal(T,scene);
   const bodies=Array.from({length:6},(_,i)=>operator(i));
   for(const b of bodies){b.model.visible=false;b.bar.visible=false;}
   const vapor=spriteMap(true),flame=spriteMap(false);
   const fx=[],objects=new Map(),hud=$('#hud');
-  const marker=new T.Mesh(new T.CylinderGeometry(.24,.31,.56,10),new T.MeshStandardMaterial({color:0x26373e}));
-  const signal=new T.Mesh(new T.CylinderGeometry(.25,.25,.13,10),new T.MeshBasicMaterial({color:0xff9834}));
-  signal.position.y=.17;marker.add(signal);scene.add(marker);marker.visible=false;
+  const marker=new T.Group();
+  function part(x,y,z,w,h,d,color,lit=false){
+    const material=lit?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.65});
+    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),material);
+    mesh.castShadow=true;mesh.position.set(x,y,z);marker.add(mesh);return mesh;
+  }
+  part(0,.09,0,.54,.18,.38,0x283335);
+  part(0,.208,0,.35,.066,.32,0x11232a);
+  for(const dx of [-.205,.205])part(dx,.104,0,.052,.203,.39,0xad8142);
+  for(let i=0;i<4;i++)for(let j=0;j<3;j++)part(-.106+i*.058,.25,.012+j*.048,.045,.02,.034,0xbcc9c0);
+  const signal=part(0,.25,-.086,.263,.024,.077,0xff3914,true);
+  scene.add(marker);marker.visible=false;
   const path=new T.Line(new T.BufferGeometry(),new T.LineDashedMaterial({color:0xffde82,dashSize:.28,gapSize:.105,transparent:true,opacity:.93}));
   const tip=new T.Mesh(new T.SphereGeometry(.119,12,8),new T.MeshBasicMaterial({color:0xff9d20}));
   const positions=new T.BufferAttribute(new Float32Array(60*3),3).setUsage(T.DynamicDrawUsage);
@@ -54,33 +72,6 @@ export async function makeView(){
   const belt=$('#belt');
   for(const [i,n] of ['Осн.','Взрыв','Дым','Свет','Ложная','Пист.'].entries()){
     const item=document.createElement('div');item.innerHTML='<b>'+(i===5?'Q':i+1)+'</b>'+n;belt.append(item);
-  }
-  const radar=$('#map').getContext('2d');radar.scale(2,2);
-  function mini(s,p){
-    const c=radar;c.clearRect(0,0,192,192);c.save();
-    c.beginPath();c.arc(96,96,94,0,Math.PI*2);c.clip();c.fillStyle='#061521d9';c.fillRect(0,0,192,192);
-    c.translate(96,96);c.rotate(p.yaw);c.scale(3.43,3.43);c.translate(-p.x*.54,-p.z*.54);
-    c.fillStyle='#788792a6';c.fillRect(-26,-26,52,52);
-    for(const o of obstacles){
-      c.fillStyle=o.h<3?'#ac8a5f':'#152732';c.strokeStyle='#e2f1e88c';c.lineWidth=.121;
-      c.fillRect(o.x-o.w/2,o.z-o.d/2,o.w,o.d);c.strokeRect(o.x-o.w/2,o.z-o.d/2,o.w,o.d);
-    }
-    function dot(x,z,r,col){c.beginPath();c.arc(x,z,r,0,Math.PI*2);c.fillStyle=col;c.fill();}
-    sites.forEach(([x,z],i)=>{
-      dot(x,z,3,s.site===i?'#fb552f':'#c89036a8');
-      c.save();c.translate(x,z);c.rotate(-p.yaw);c.textAlign='center';c.font='bold 4.2px Arial';c.fillStyle='white';c.fillText('AB'[i],0,1.48);c.restore();
-    });
-    for(const g of s.smokes)dot(g.x,g.z,g.radius,'#e1e2dce0');
-    for(const q of s.players){
-      if(!q.hp||q.id===p.id)continue;
-      if(q.team===p.team)dot(q.x,q.z,1,colors[q.team]);
-      else if(dist(p,q)<24&&geo.visible(eye(p),eye(q))&&!inSmoke(s.smokes,eye(p),eye(q)))dot(q.x,q.z,.83,'#ff583e');
-    }
-    c.translate(p.x,p.z);c.rotate(-p.yaw);
-    c.beginPath();c.moveTo(0,0);c.arc(0,0,8.5,-2.36,-.78);c.fillStyle='#f9fff646';c.fill();
-    c.beginPath();c.moveTo(0,-2.52);c.lineTo(1.69,1.85);c.lineTo(0,.97);c.lineTo(-1.69,1.85);
-    c.fillStyle='#fff';c.fill();c.restore();
-    c.strokeStyle='#f4f3e5a1';c.lineWidth=1;c.beginPath();c.arc(96,96,94,0,Math.PI*2);c.stroke();
   }
   let paid=0,kick=0,toss=0,hurt=0,hit=0,walk=0,wasBlind=false,quality=1,frames=0,total=0;
   let previousEye,watch=-1;
@@ -105,6 +96,7 @@ export async function makeView(){
   function clear(){
     for(const {o} of fx)remove(o);fx.length=0;
     for(const o of objects.values())remove(o);objects.clear();
+    marker.visible=false;$('#map').classList.remove('large');
     $('#feed').replaceChildren();paid=kick=toss=hurt=hit=0;watch=-1;previousEye=null;
     for(const b of bodies)b.model.visible=false;
     $('#flash').style.opacity=0;$('#veil').style.opacity=0;
@@ -142,9 +134,21 @@ export async function makeView(){
       row.style.borderRight='3px solid '+colors[a.team];feed.prepend(row);
       if(feed.children.length>5)feed.lastChild.remove();setTimeout(()=>row.remove(),3600);
     }
-    if(e.kind==='blast'||e.kind==='flash'){
+    if(e.kind==='boom'){
+      const at=new T.Vector3(e.x,e.y+1,e.z);
+      spark(at,21,.78);
+      for(let j=0;j<16;j++){
+        const d=new T.Vector3(Math.random()-.5,Math.random()*.6,Math.random()-.5).multiplyScalar(15);
+        const puff=new T.Sprite(new T.SpriteMaterial({map:vapor,color:0x705349,transparent:true,depthWrite:false}));
+        addFX(puff,1.4+Math.random()*1.8,f=>{
+          puff.position.copy(at).addScaledVector(d,1-f);
+          puff.scale.setScalar(3+7*(1-f));puff.material.opacity=Math.min(.91,f*1.6);
+        });
+      }
+    }
+    if(e.kind==='blast'||e.kind==='flash'||e.kind==='boom'){
       const at=new T.Vector3(e.x,e.y+.25,e.z);spark(at,e.kind==='blast'?6.5:2.5,.36);
-      if(e.kind==='blast')for(let j=0;j<20;j++){
+      if(e.kind==='blast'||e.kind==='boom')for(let j=0;j<20;j++){
         const d=new T.Vector3(Math.random()-.5,Math.random()*.77,Math.random()-.5).multiplyScalar(5);
         const o=new T.Mesh(new T.IcosahedronGeometry(.029+Math.random()*.058,0),new T.MeshBasicMaterial({color:j%3?0xffab49:0x493a30}));
         addFX(o,.42+Math.random()*.48,f=>{o.position.copy(at).addScaledVector(d,1-f);o.position.y-=4*(1-f)**2;});
@@ -175,8 +179,11 @@ export async function makeView(){
       }else if(!g.stop)obj.rotation.set((g.age||0)*7,0,(g.age||0)*4+.4);
     }
     for(const [key,o] of objects)if(!active.has(key)){remove(o);objects.delete(key);}
-    marker.visible=s.site>=0;
-    if(marker.visible){const [x,z]=sites[s.site];marker.position.set(x,.28,z);signal.material.color.set(Math.sin(s.clock*11)>0?0xff7022:0xffdfa1);}
+    marker.visible=!!s.bomb&&s.stage==='live';
+    if(marker.visible){
+      marker.position.copy(s.bomb);
+      signal.material.color.set(s.site<0?0xffcf39:Math.sin(s.clock*(s.time<8?24:11))>0?0xff3211:0x461408);
+    }
     for(let i=fx.length-1;i>=0;i--){
       const f=fx[i];f.left-=dt;
       if(f.left<=0){remove(f.o);fx.splice(i,1);}
@@ -186,9 +193,15 @@ export async function makeView(){
   function ui(s,p,id,c){
     const me=s.players[id],mine=p.id===id,left=Math.max(0,Math.ceil(s.time));
     text($('#gold'),s.score[0]);text($('#blue'),s.score[1]);
-    text($('#timer'),s.practice?'∞':s.stage==='end'?'Раунд '+s.round:Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
+    text($('#timer'),s.practice&&s.site<0?'∞':s.stage==='end'?'Раунд '+s.round:Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
     text($('#alive'),s.practice?'ТРЕНИРОВКА':[0,1].map(t=>s.players.filter(o=>o.hp&&o.team===t).length).join('  ×  '));
-    text($('#side'),s.practice?'Альмира':teams[me.team]+'  ·  '+(me.team?'Обороняй A и B':'Включи A или B'));
+    text($('#side'),locationName(plan,p)+'   ·   M');
+    const active=s.site>=0&&s.stage==='live';
+    $('#timer').classList.toggle('armed',active);
+    const task=active?'◆  Бомба на '+'AB'[s.site]:s.practice?'Тренировка  ·  '+plan.title:
+      me.team?'Обороняй A и B':s.carrier===id?'◆  Бомба у тебя':s.carrier<0?'◆  Подбери бомбу':'◆  Бомба у союзника';
+    text($('#objective'),s.stage==='end'?'':task);
+    $('#objective').classList.toggle('armed',active);
     $('#side').style.color=colors[me.team];
     text($('#health'),p.hp);
     text($('#cash'),s.practice?'B · Арсенал':money(me.cash));
@@ -208,12 +221,14 @@ export async function makeView(){
     let notice='',hint='';
     if(s.stage==='ready')notice=teams[me.team]+'  ·  Старт через '+left;
     else if(s.stage==='end')notice=(s.winner===me.team?'Раунд выигран':'Раунд проигран')+'  ·  '+s.reason+'  ·  +'+money(s.winner===me.team?winPay:lossPay);
-    else if(s.site>=0)notice='Маяк '+ 'AB'[s.site]+' активен  ·  '+(me.team?'Отключи его':'Защищай его');
-    const zone=sites.findIndex(([x,z])=>Math.hypot(p.x-x,p.z-z)<3&&p.y<.3);
+    const action=interaction(geo,s,p);
     if(!me.hp)hint=mine?'Ты выбыл до следующего раунда':'Наблюдение  ·  '+name(p,id);
     else if(s.stage==='ready')hint='B  ·  Открыть закупку';
     else if(p.reload)hint='Перезарядка';
-    else if(zone!==-1&&!s.practice&&((s.site<0&&!p.team)||(p.team&&s.site===zone)))hint=p.team?'Удерживай E, чтобы отключить маяк':'Удерживай E, чтобы включить маяк';
+    else if(action==='plant')hint=p.progress?'Установка бомбы':'Удерживай E, чтобы установить бомбу';
+    else if(action==='defuse')hint=p.progress?'Обезвреживание':'Удерживай E, чтобы обезвредить бомбу';
+    else if(s.site>=0&&(p.team||s.practice))hint='До бомбы  ·  '+Math.ceil(dist(p,s.bomb))+' м';
+    else if(s.site<0&&s.bomb&&!p.team)hint='До бомбы  ·  '+Math.ceil(dist(p,s.bomb))+' м';
     else if(p.slot)hint='ЛКМ  ·  дальний бросок      ПКМ  ·  короткий';
 
     text($('#notice'),notice);text($('#hint'),hint);
@@ -342,5 +357,5 @@ export async function makeView(){
     });
     r.clear();r.render(stage,lens);
   }
-  return {draw,clear,event,geo,canvas,bounds,showFighters};
+  return {draw,clear,event,get geo(){return geo;},selectMap,canvas,bounds,showFighters};
 }

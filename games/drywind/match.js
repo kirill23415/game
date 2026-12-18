@@ -1,5 +1,6 @@
 import {guns,buyTime,kit,buy,selectGun,killPay,winPay,lossPay} from './economy.js';
-import {sites} from './world.js';
+import {maps,pointsOf,siteAt} from './maps.js';
+import {navigation} from './navigation.js';
 export const names=['Карабин','Осколочная','Дымовая','Световая','Ложная'];
 export const teams=['Атака','Защита'];
 export const keys=['1','2','3','4','5'];
@@ -14,7 +15,7 @@ const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const axes=['x','y','z'];
 const pad=.32;
 export const empty=()=>({yaw:0,pitch:0,mx:0,mz:0,low:false,walk:false,use:false,fire:false,aim:false});
-const points=sites.map(([x,z])=>({x,z,y:0}));
+
 export function inSmoke(smokes,p,q=p){
   const v=diff(q,p);
   return smokes.some(s=>{
@@ -22,12 +23,29 @@ export function inSmoke(smokes,p,q=p){
     return length(add(p,v,f),s)<s.radius;
   });
 }
-export function geometry(bounds){
-  const solid=bounds.filter(b=>b.min.y===0);
+export function geometry(bounds,map=maps.almira){
+  const limit=map.limit,span=Math.ceil(limit/2)+1;
+  const bins=Array.from({length:span*span},()=>[]);
+  const bin=x=>clamp(Math.floor((x+limit)/4),0,span-1);
+  for(const b of bounds){
+    for(let i=bin(b.min.x-1);i<=bin(b.max.x+1);i++){
+      for(let j=bin(b.min.z-1);j<=bin(b.max.z+1);j++)bins[j*span+i].push(b);
+    }
+  }
+  const nearby=(x,z)=>bins[bin(z)*span+bin(x)];
+  function ceiling(x,z,rad=pad){
+    let h=100;
+    for(const b of nearby(x,z))if(b.min.y>0&&x>b.min.x-rad&&x<b.max.x+rad&&z>b.min.z-rad&&z<b.max.z+rad)h=Math.min(h,b.min.y);
+    return h;
+  }
   function cast(from,dir,max=100,r=0){
     let axis='',sign=0,t=max;
     if(dir.y<0&&from.y>=r&&(r-from.y)/dir.y<t){t=(r-from.y)/dir.y;axis='y';sign=1;}
+    const end=add(from,dir,t);
+    const x0=Math.min(from.x,end.x)-r,x1=Math.max(from.x,end.x)+r,z0=Math.min(from.z,end.z)-r,z1=Math.max(from.z,end.z)+r;
+    const y0=Math.min(from.y,end.y)-r,y1=Math.max(from.y,end.y)+r;
     next:for(const b of bounds){
+      if(x0>b.max.x||x1<b.min.x||z0>b.max.z||z1<b.min.z||y0>b.max.y||y1<b.min.y)continue;
       let near=-Infinity,far=t,key='',side=0;
       for(const k of axes){
         const d=dir[k],f=from[k];
@@ -47,9 +65,9 @@ export function geometry(bounds){
   }
   const visible=(a,b)=>!cast(a,diff(b,a),.999).axis;
   function floor(x,z,rad=pad){
-    if(Math.max(Math.abs(x),Math.abs(z))>26-rad)return 100;
+    if(Math.max(Math.abs(x),Math.abs(z))>limit-rad)return 100;
     let h=0;
-    for(const b of solid)if(x>b.min.x-rad&&x<b.max.x+rad&&z>b.min.z-rad&&z<b.max.z+rad)h=Math.max(h,b.max.y);
+    for(const b of nearby(x,z))if(b.min.y===0&&x>b.min.x-rad&&x<b.max.x+rad&&z>b.min.z-rad&&z<b.max.z+rad)h=Math.max(h,b.max.y);
     return h;
   }
   function move(p,c,dt,sound){
@@ -62,10 +80,14 @@ export function geometry(bounds){
     const a=Math.cos(p.yaw),b=Math.sin(p.yaw),x=p.x,z=p.z;
     const dx=(c.mx*a-c.mz*b)*scalar,dz=(-c.mx*b-c.mz*a)*scalar;
     const step=wasGround?.225:.0001;
-    if(floor(x+dx,z)<=p.y+step)p.x+=dx;
-    if(floor(p.x,z+dz)<=p.y+step)p.z+=dz;
+    const height=1.81-p.low*.53;
+    const pass=(u,v)=>floor(u,v)<=p.y+step&&ceiling(u,v)>=p.y+height-.001;
+    if(pass(x+dx,z))p.x+=dx;
+    if(pass(p.x,z+dz))p.z+=dz;
     const h=floor(p.x,p.z);
     p.vy-=19.5*dt;p.y+=p.vy*dt;
+    const top=ceiling(p.x,p.z)-height;
+    if(p.y>top){p.y=top;p.vy=Math.min(0,p.vy);}
     if(p.y<=h){
       if(p.vy<-4.4)sound?.('land',p);
       p.y=h;p.vy=0;
@@ -109,40 +131,7 @@ export function geometry(bounds){
     }
     path.push([g.x,g.y,g.z]);return path;
   }
-  // Walkable grid is computed once. Each destination gets a cached flow field.
-  const N=51,walk=new Uint8Array(N*N),fields=new Map();
-  const cell=i=>({x:i%N-25,z:Math.floor(i/N)-25});
-  for(let i=0;i<walk.length;i++){const c=cell(i);walk[i]=floor(c.x,c.z,.47)<.01;}
-  function closest(p){
-    let id=0,best=Infinity;
-    for(let i=0;i<walk.length;i++)if(walk[i]){
-      const d=(i%N-25-p.x)**2+(Math.floor(i/N)-25-p.z)**2;
-      if(d<best){best=d;id=i;if(d<.24)break;}
-    }
-    return id;
-  }
-  function waypoint(p,target){
-    const dest=closest(target);
-    if(!fields.has(dest)){
-      if(fields.size>80)fields.clear();
-      const f=new Int16Array(walk.length).fill(-1),q=[dest];f[dest]=dest;
-      for(let j=0;j<q.length;j++){
-        const i=q[j];
-        for(const n of [i-1,i+1,i-N,i+N])if(walk[n]&&f[n]===-1&&Math.abs(i%N-n%N)<=1){q.push(n);f[n]=i;}
-      }
-      fields.set(dest,f);
-    }
-    const f=fields.get(dest);
-    let at=closest(p),goal=cell(at);
-    for(let n=0;n<6;n++){
-      if(at===dest||f[at]<0)break;
-      const t=cell(f[at]);
-      if(cast({...p,y:.65},{x:t.x-p.x,y:0,z:t.z-p.z},1,.34).axis)break;
-      at=f[at];goal=t;
-    }
-    return goal;
-  }
-  return {cast,move,visible,toss,fly,arc,waypoint,floor};
+  return {map,cast,move,visible,toss,fly,arc,floor,ceiling,...navigation(limit,floor,ceiling)};
 }
 // Zone, left/right, bottom/top, back/front. Arms follow the raised elbows.
 const hitboxes=[
@@ -156,8 +145,19 @@ const hitboxes=[
     ['arms',side*.09-.05,side*.09+.05,1.24,1.392,.31,side>0?.398:.61]
   ])
 ];
+export const plantTime=3,defuseTime=5,bombTime=40;
+const pos=([x,z])=>({x,z,y:0});
+export function interaction(geo,s,p){
+  if(!p.hp||s.stage!=='live'||p.y>.25||p.vy||p.awaitRelease)return '';
+  if(s.site<0){
+    if(s.carrier===p.id&&siteAt(geo.map,p)>=0)return 'plant';
+  }else if((p.team||s.practice)&&dist(p,s.bomb)<=2.15&&
+    geo.visible(eye(p),{...s.bomb,y:.16}))return 'defuse';
+  return '';
+}
 export function makeMatch(geo,human,practice,emit){
-  const state={score:[0,0],round:0,stage:'ready',players:[],grenades:[],smokes:[],decoys:[],time:0,site:-1,clock:0,practice};
+  const {map}=geo,points=pointsOf(map);
+  const state={map:map.id,score:[0,0],round:0,stage:'ready',players:[],grenades:[],smokes:[],decoys:[],time:0,site:-1,clock:0,practice};
   let serial=0,plan=0,beep=0;
   const inputs=new Map();
   const sound=(kind,o,data={})=>emit({kind,x:o.x,y:o.y,z:o.z,id:o.id,...data});
@@ -165,13 +165,13 @@ export function makeMatch(geo,human,practice,emit){
   function round(){
     const prev=state.players;
     state.players=Array.from({length:practice?1:6},(_,id)=>{
-      const team=id%2;
-      return {id,team,x:[0,-3.9,4.2][id>>1],z:team?-23:23,y:0,vy:0,low:0,yaw:team?Math.PI:0,pitch:0,
+      const team=id%2,[sx,sz]=map.spawns[team];
+      return {id,team,x:sx+[0,-3.3,3.3][id>>1],z:sz,y:0,vy:0,low:0,yaw:team?Math.PI:0,pitch:0,
         hp:100,...kit(prev[id],practice),slot:0,reload:0,progress:0,blind:0,moving:false,aim:false,
         kills:prev[id]?.kills||0,deaths:prev[id]?.deaths||0,cool:0,delay:.65,bot:!human(id)};
     });
     inputs.clear();plan=state.round%2;
-    Object.assign(state,{grenades:[],smokes:[],decoys:[],round:state.round+1,site:-1,stage:practice?'live':'ready',time:practice?0:buyTime,winner:-1,reason:''});
+    Object.assign(state,{bomb:null,carrier:0,grenades:[],smokes:[],decoys:[],round:state.round+1,site:-1,stage:practice?'live':'ready',time:practice?0:buyTime,winner:-1,reason:''});
     beep=0;emit({kind:'round'});
   }
   function order(id,item,round){
@@ -181,6 +181,7 @@ export function makeMatch(geo,human,practice,emit){
   }
   function win(team,reason){
     if(practice||state.stage!=='live')return;
+    for(const p of state.players)p.progress=0;
     state.stage='end';state.time=4;state.score[team]++;state.winner=team;state.reason=reason;
     for(const p of state.players)p.cash+=p.team===team?winPay:lossPay;
     emit({kind:'win',team});
@@ -191,6 +192,7 @@ export function makeMatch(geo,human,practice,emit){
     sound('hurt',p,{attacker:a.id,amount});
     if(!p.hp){
       if(practice){p.hp=100;return;}
+      if(state.carrier===p.id)drop(p);
       p.deaths++;p.moving=false;p.progress=0;
       if(p!==a){a.kills++;a.cash+=killPay;}
       sound('kill',p,{attacker:a.id,weapon,head});
@@ -208,7 +210,7 @@ export function makeMatch(geo,human,practice,emit){
       (p.aim?(p.moving?.009:0):.044):(p.aim?.0016:p.moving?.014:.004)*w.recoil;
     const r=()=>spread*(Math.random()*2-1);
     const dir=direction(p.yaw+r(),p.pitch+r()),src=eye(p);
-    const h=geo.cast(src,dir,88);
+    const h=geo.cast(src,dir,158);
     let target,zone;
     for(const q of state.players){
       if(!q.hp||q.team===p.team)continue;
@@ -258,18 +260,28 @@ export function makeMatch(geo,human,practice,emit){
   function botInput(p,dt){
     const c=empty();
     c.yaw=p.yaw;c.pitch=p.pitch;
+    if(state.stage!=='live')return c;
     if(p.blind>0){c.low=true;p.delay=.6;return c;}
-    let threat=null,range=32;
+    const active=state.site>=0,carrier=get(state.carrier);
+    if(!p.team&&!active&&carrier&&!carrier.bot&&carrier.z<22){
+      const choice=carrier.x< -11?1:carrier.x>11?0:plan;
+      if(choice!==plan){
+        plan=choice;
+        for(const a of state.players)if(!a.team){a.route=99;a.goal=null;}
+      }
+    }
+    const index=active?state.site:p.team?(p.id===3?1:p.id===1?0:plan):plan;
+    const site=points[index],canUse=interaction(geo,state,p);
+    let threat=null,range=45;
     const src=eye(p);
     for(const o of state.players){
       const d=dist(o,p);
       if(!o.hp||p.team===o.team||d>range||!geo.visible(src,eye(o))||inSmoke(state.smokes,src,eye(o)))continue;
       threat=o;range=d;
     }
-    const active=state.site>=0;
-    const index=active?state.site:p.team?(p.id===3?1:p.id===1?0:plan):plan;
-    const site=points[index];
-    const canUse=p.team===Number(active)&&dist(p,site)<2.78;
+    if(canUse&&(!threat||p.progress>.38||(active&&state.time<6))){
+      c.use=true;return c;
+    }
     if(threat){
       const t=eye(threat);
       c.yaw=Math.atan2(p.x-t.x,p.z-t.z);
@@ -277,25 +289,73 @@ export function makeMatch(geo,human,practice,emit){
       p.delay-=dt;
       c.fire=p.delay<=0;
       if(range>8&&!canUse)c.mx=Math.sin(state.clock*2.35+p.id)*.43;
-      if(canUse&&p.progress>.5){c.use=true;c.fire=false;}
-    }else{
-      p.delay=.42+(p.id%3)*.14;
-      if(canUse){c.use=true;return c;}
-      const lure=state.decoys.find(d=>get(d.owner).team!==p.team&&dist(p,d)<13&&d.life>6);
-      if(!active&&p.team&&dist(p,site)<2.3&&!lure){c.yaw=Math.PI;return c;}
-      if(active&&!p.team&&dist(p,site)<4&&!lure){c.yaw=0;return c;}
-      if(!p.goal||state.clock>p.think||dist(p,p.goal)<.45){
-        p.goal=geo.waypoint(p,lure||site);p.think=state.clock+.28;
-      }
-      c.yaw=Math.atan2(p.x-p.goal.x,p.z-p.goal.z);c.pitch=0;c.mz=.76;
-      c.reload=p.ammo<guns[p.gun].mag*.43;
+      if(range>21)c.mz=.45;
+      return c;
     }
+    p.delay=.42+(p.id%3)*.14;
+    const lure=state.decoys.find(d=>get(d.owner).team!==p.team&&dist(p,d)<13&&d.life>6);
+    let goal=site;
+    if(active&&p.team)goal=state.bomb;
+    else if(!active&&!p.team&&!carrier)goal=state.bomb;
+    else if(lure&&!active&&state.time>19)goal=lure;
+    else if(!!p.team!==active){
+      goal=pos(map.guard[index][p.id>>1]);
+      if(dist(p,goal)<1.55){c.yaw=p.team?Math.PI:0;c.reload=p.ammo<guns[p.gun].mag/2;return c;}
+    }else if(!p.team){
+      const route=map.routes[index][(p.id/2+state.round-1)%3];
+      p.route??=0;
+      if(p.route<route.length&&dist(p,pos(route[p.route]))<1.6){p.route++;p.goal=null;}
+      if(p.route<route.length&&state.time>25&&dist(p,site)>8)goal=pos(route[p.route]);
+      else if(state.carrier!==p.id)goal=pos(map.guard[index][p.id>>1]);
+      if(dist(p,goal)<.8)return c;
+    }
+    if(!p.goal||state.clock>p.think||dist(p,p.goal)<.45){
+      p.goal=geo.waypoint(p,goal);p.think=state.clock+.21;
+    }
+    c.yaw=Math.atan2(p.x-p.goal.x,p.z-p.goal.z);c.pitch=0;c.mz=.9;
+    c.reload=p.ammo<guns[p.gun].mag*.43;
     return c;
+  }
+  function drop(p){
+    const at=geo.nearestGround(p);
+    state.carrier=-1;state.bomb={...at};
+    p.progress=0;
+    sound('drop',state.bomb,{id:p.id});
+  }
+  function use(p,action,dt){
+    if(!p.progress){sound('use',p);p.reload=0;}
+    const planting=action==='plant';
+    p.progress+=dt/(planting?plantTime:defuseTime);
+    if(p.progress<1-1e-8)return;
+    p.progress=0;p.awaitRelease=true;
+    if(planting){
+      state.site=siteAt(map,p);state.bomb={x:p.x,y:0,z:p.z};
+      state.carrier=-1;state.time=bombTime;beep=0;sound('armed',p,{site:state.site});
+    }else{
+      sound('defused',p);
+      if(practice)resetBomb();
+      else win(1,'Бомба обезврежена');
+    }
+  }
+  function resetBomb(){
+    state.time=0;state.site=-1;state.bomb=null;state.carrier=0;
+    get(0).progress=0;get(0).awaitRelease=true;
+  }
+  function explode(){
+    const at=state.bomb;
+    sound('boom',at);
+    if(practice){resetBomb();return;}
+    for(const p of state.players)if(p.hp){
+      const damage=Math.max(0,Math.round(265-10*dist(p,at)));
+      p.hp=Math.max(0,p.hp-damage);
+      if(!p.hp){p.deaths++;p.moving=false;}
+    }
+    win(0,'Бомба взорвалась');
   }
   function tick(dt){
     if(state.stage==='done')return;
     state.clock+=dt;
-    if(!practice)state.time-=dt;
+    if(!practice||state.site>=0)state.time-=dt;
     if(state.stage==='end'){
       if(state.time<=0){
         if(state.score.includes(4)){state.stage='done';emit({kind:'finish'});}
@@ -308,7 +368,7 @@ export function makeMatch(geo,human,practice,emit){
         const id=['ak','ump','ssg','k17','ak','ump'][(p.id+state.round)%6];
         if(!buy(p,id,false))buy(p,'ump',false);
       }
-      state.time=100;state.stage='live';emit({kind:'go'});
+      state.time=115;state.stage='live';emit({kind:'go'});
     }
     for(const p of state.players){
       p.bot=!human(p.id);
@@ -330,18 +390,20 @@ export function makeMatch(geo,human,practice,emit){
       if(!p.bot&&p.aim!==aiming)sound(aiming?'aim':'lower',p);
       if(!p.bot&&!!p.crouching!==!!c.low)sound(c.low?'crouch':'rise',p);
       p.crouching=!!c.low;p.aim=aiming;
-      geo.move(p,c,dt,sound);
+      if(!c.use)p.awaitRelease=false;
+      const action=c.use&&interaction(geo,state,p);
+      geo.move(p,action?{...c,mx:0,mz:0,jump:false}:c,dt,sound);
       c.jump=false;
-      const which=points.findIndex(o=>dist(o,p)<3);
-      if(!practice&&c.use&&which>=0&&p.y<.3&&((state.site<0&&!p.team)||(state.site===which&&p.team))){
-        if(!p.progress)sound('use',p);
-        p.progress+=dt/(p.team?4:3);
-        if(p.progress>=1){
-          p.progress=0;
-          if(p.team){win(1,'Маяк отключён');return;}
-          state.site=which;state.time=32;beep=0;sound('armed',p,{site:which});
-        }
-      }else p.progress=0;
+      if(!p.team&&state.site<0&&state.carrier<0&&dist(p,state.bomb)<1.45&&
+        Math.abs(p.y-state.bomb.y)<1.7&&geo.visible(eye(p),{...state.bomb,y:state.bomb.y+.16})){
+        state.bomb=null;state.carrier=p.id;p.route=99;sound('pickup',p);
+      }
+      if(action){
+        use(p,action,dt);c.tap=0;c.reload=false;
+        if(state.stage==='end')return;
+        continue;
+      }
+      p.progress=0;
       if(c.reload)reload(p);
       c.reload=false;
       if(!p.progress&&!p.cool&&!p.reload){
@@ -367,14 +429,16 @@ export function makeMatch(geo,human,practice,emit){
       }
     }
     state.decoys=state.decoys.filter(d=>d.life>0);
-    if(practice||state.stage!=='live')return;
+    if(state.stage!=='live')return;
     if(state.site>=0){
+      if(state.time<=1e-8){explode();return;}
       beep-=dt;
-      if(beep<=0){sound('beep',points[state.site]);beep=state.time<6?.29:1;}
+      if(beep<=0){sound('beep',state.bomb);beep=state.time<4?.19:state.time<12?.42:state.time<24?.68:1;}
     }
+    if(practice)return;
     if(!state.players.some(p=>p.team&&p.hp))win(0,'Защита выбыла');
     else if(state.site<0&&!state.players.some(p=>!p.team&&p.hp))win(1,'Атака выбыла');
-    else if(state.time<=0)state.site>=0?win(0,'Сигнал передан'):win(1,'Время вышло');
+    else if(state.time<=0)win(1,'Время вышло');
   }
   round();
   return {state,tick,inputs,order};

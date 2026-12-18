@@ -172,3 +172,44 @@ dd{text-align:right;color:var(--accent);margin-left:9px;font-weight:bold}
 #fighters.portrait{background:linear-gradient(#050f1887,transparent 18%,transparent 69%,#060f18e6)}
 @media(max-aspect-ratio:6/5){.rotate{bottom:14vh;font-size:11px;white-space:nowrap}.names{bottom:5vh;font-size:clamp(20px,5vw,36px)}}
 @media(max-width:670px){#showTeams{padding-right:9px}#menu header{font-size:12px}#fighters .topline{padding:2vh 2vw}#fighters button{padding:.75em .65em}}
+
+/* Map selection and tactical overview */
+#menu article:has(#main:not([hidden])){width:min(410px,93vw);margin:2.5vh 0}
+#main h1{font-size:clamp(62px,min(11.9vh,8.5vw),133px)}
+#main .meta{margin:2.15vh 0 2.45vh;letter-spacing:.15em}
+#mapChoice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:1.75vh}
+#mapChoice button{position:relative;display:flex;align-items:flex-start;justify-content:flex-end;flex-direction:column;isolation:isolate;overflow:hidden;padding:0 12px 10px;border:1px solid #fff5;border-radius:4px;height:clamp(88px,15vh,145px);background:#102634;text-shadow:0 1px 5px #03101a;line-height:1.13}
+#mapChoice button:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#0b152200,#0b152214 30%,#06121ee6 100%),var(--photo) center/cover;transition:transform .28s,filter .2s}
+[data-map=almira]{--photo:url(almira.webp)}
+[data-map=sirocco]{--photo:url(sirocco.webp)}
+#mapChoice button[aria-pressed=false]:before{filter:brightness(.77) saturate(.68)}
+#mapChoice button:hover:before{transform:scale(1.05);filter:none}
+#mapChoice button[aria-pressed=true]{border:2px solid var(--accent);padding:0 11px 9px}
+#mapChoice button[aria-pressed=true]:after{content:'✓';position:absolute;right:6px;top:6px;font:900 15px/21px Arial;width:21px;border-radius:2px;background:var(--accent);color:var(--ink);text-shadow:none;text-align:center}
+#mapChoice b{font:700 clamp(19px,3.1vh,28px)/1.2 Oswald,Arial,sans-serif;letter-spacing:.024em;text-transform:uppercase}
+#mapChoice small{font-size:12px;margin-top:3px;color:#fffcf2}
+#main .actions button{min-height:clamp(42px,6.65vh,63px)}
+.botMatch{display:grid;grid-template-columns:1fr minmax(100px,29%);gap:2px}
+.botMatch button:after{display:none}
+.botMatch select{border-radius:3px;color:var(--accent);background:#102633e3;border:1px solid #bfdfee45;cursor:pointer;font:700 15px Arial;padding-left:10px}
+.botMatch select:hover{background:#324956}
+#lobbyMap,.chosen{color:var(--accent);font-weight:bold}
+#map{border-radius:5px;border:1px solid #fff6;box-sizing:border-box}
+#map.large{width:85vmin;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;box-shadow:0 0 0 100vmax #0313208c}
+#objective{position:absolute;top:calc(4vh + clamp(124px,15vw,203px) + 43px);left:2.6vw;background:#091921c9;font-weight:bold;font-size:13px;color:#ffcf80;padding:5px 8px;border-radius:2px}
+#objective:empty{display:none}
+#objective.armed,#score .armed{color:#ff7356}
+@media(max-height:650px){
+  #menu{padding-block:3vh}
+  #main h1{font-size:clamp(40px,10.6vh,67px)}
+  #mapChoice button{height:clamp(66px,14.4vh,93px)}
+  #main .actions{gap:6px}
+  #main .actions button{min-height:39px;font-size:17px}
+}
+@media(max-width:670px){
+  #menu article:has(#main:not([hidden])){max-width:100%}
+  #mapChoice small{font-size:10px}
+  #main .actions button{padding-inline:13px;font-size:16px}
+  .botMatch select{font-size:13px}
+  #objective,#side{font-size:11px}
+}

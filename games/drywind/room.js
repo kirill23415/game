@@ -3,7 +3,7 @@ import {clamp} from './match.js?v=2';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const codeOf=text=>text.trim().toUpperCase().replace(/\s|-/g,'');
 const randomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('');
-const prefix='drywind-v2-';
+const prefix='drywind-v6-';
 export function room(code,onStatus,onMessage,onPlayers,onExit){
   const host=!code;
   if(host)code=randomCode();
@@ -108,7 +108,7 @@ export function unpackInput(d,old){
 export function pack(state){
   // Omit private bot goals and ballistic velocities. Quantize positions.
   return JSON.parse(JSON.stringify(state,(key,value)=>{
-    if(['goal','think','delay','cool','stride','vel','next'].includes(key))return undefined;
+    if(['goal','think','route','delay','cool','stride','vel','next'].includes(key))return undefined;
     return typeof value==='number'?Math.round(value*1000)/1000:value;
   }));
 }

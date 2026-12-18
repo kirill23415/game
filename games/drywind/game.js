@@ -1,3 +1,4 @@
+import {maps,byId} from './maps.js';
 import {guns,quote} from './economy.js';
 import {makeShop} from './shop.js';
 import {makeView,name,calls} from './view.js?v=2';
@@ -7,6 +8,22 @@ import {sounds} from './sound.js?v=2';
 const $=q=>document.querySelector(q);
 const menu=$('#menu'),hud=$('#hud'),status=$('#status'),guide=$('#guide');
 const audio=sounds();
+let selected=byId(new URL(location.href).searchParams.get('map'));
+function choose(id,remember=false){
+  selected=byId(id);
+  for(const btn of document.querySelectorAll('[data-map]'))btn.setAttribute('aria-pressed',String(btn.dataset.map===selected.id));
+  $('.chosen').textContent='Карта комнаты  ·  '+selected.title;
+  if(remember){
+    const url=new URL(location.href);url.searchParams.set('map',selected.id);
+    history.replaceState(null,'',url);
+  }
+}
+for(const btn of document.querySelectorAll('[data-map]'))btn.onclick=()=>choose(btn.dataset.map,true);
+choose(selected.id);
+function lobbyMap(id){
+  $('#lobbyMap').textContent=id?'Карта  ·  '+maps[id].title:'Ждём карту ведущего…';
+  if(id)view.selectMap(id);
+}
 let view,link=null,me=0,ids=[0],game=null,state=null,mode='solo',active=false;
 let lockedAt=0,control=empty(),lastRound=0,lastSent=0,blind=false,finished=false;
 const keys=new Set();
@@ -59,7 +76,7 @@ function panel(which,msg=''){
   menu.scrollTop=0;
 }
 function resetKeys(){
-  keys.clear();$('#table').hidden=true;
+  keys.clear();$('#table').hidden=true;$('#map').classList.remove('large');
   control={...empty(),yaw:control.yaw,pitch:control.pitch};
 }
 function home(why='',section='main'){
@@ -78,7 +95,7 @@ function pause(reason=''){
   if(!state||finished)return;
   const online=!!link;
   $('#pauseTitle').textContent=online?'Матч идёт':'Пауза';
-  $('#pauseText').textContent=online?'Сетевая игра продолжается. '+(link.code?'Код комнаты '+link.code:'Прямое соединение.'):'Вернись на карту или выйди в меню.';
+  $('#pauseText').textContent=maps[state.map].title+'  ·  '+(online?'Сетевая игра продолжается. '+(link.code?'Код комнаты '+link.code:'Прямое соединение.'):'Вернись на карту или выйди в меню.');
   $('#pauseInvite').hidden=!link?.code;$('#resume').textContent='Продолжить';
   panel('pause',reason);
 }
@@ -111,6 +128,7 @@ function finish(){
 }
 function roster(list,id){
   ids=list;me=id;
+  if(id===0&&link)link.send({k:'lobby',map:selected.id});
   const out=$('#players');out.replaceChildren();
   for(let i=0;i<6;i++){
     const row=document.createElement('div');row.className='line'+(i%2?' blue':'');
@@ -122,7 +140,7 @@ function roster(list,id){
   if(game)for(const p of game.state.players)if(!list.includes(p.id))game.inputs.delete(p.id);
 }
 function showLobby(code,id){
-  me=id;mode='online';panel('lobby');
+  me=id;mode='online';panel('lobby');lobbyMap(id===0?selected.id:null);
   $('#invite').hidden=!code;
   $('#roomCode').textContent=code;
   $('#start').hidden=id!==0;
@@ -134,7 +152,7 @@ async function copy(value,button){
     setTimeout(()=>button.textContent=label,1500);
   }catch{window.prompt('Скопируй текст',value);}
 }
-for(const btn of [$('#copy'),$('#pauseInvite')])btn.onclick=()=>copy(location.origin+location.pathname+'#'+link.code,btn);
+for(const btn of [$('#copy'),$('#pauseInvite')])btn.onclick=()=>copy(location.origin+location.pathname+'?map='+(state?.map||selected.id)+'#'+link.code,btn);
 function event(e){
   if(!state)return;
   if(e.kind==='round'){view.clear();if(active)audio.play('round');return;}
@@ -159,7 +177,7 @@ function updateGuest(d){
   const first=!state||finished&&d.stage!=='done';
   state=d;
   if(first){
-    finished=false;resetLook();
+    view.selectMap(d.map);finished=false;resetLook();
     if(state.stage==='ready')openShop();
     else{pause();$('#pauseTitle').textContent='Матч начался';$('#resume').textContent='В бой';}
   }else if(lastRound!==state.round){resetLook();if(active)openShop();}
@@ -167,12 +185,14 @@ function updateGuest(d){
   if(d.stage==='done')finish();
 }
 function validState(s){
-  if(!s||!Array.isArray(s.players)||s.players.length!==6)return false;
+  if(!s||!Object.hasOwn(maps,s.map)||!Array.isArray(s.players)||s.players.length!==6)return false;
   const finite=Number.isFinite;
   if(!Array.isArray(s.score)||s.score.length!==2||!s.score.every(finite)
     ||![-1,0,1].includes(s.site)||!finite(s.time)||!finite(s.clock)
     ||!['ready','live','end','done'].includes(s.stage))return false;
   const located=o=>o&&finite(o.x)&&finite(o.y)&&finite(o.z);
+  if(![-1,0,2,4].includes(s.carrier)||(s.carrier<0?!located(s.bomb):s.bomb!==null||s.site!==-1))return false;
+  if(state&&!finished&&s.map!==state.map)return false;
   for(const list of [s.grenades,s.smokes,s.decoys]){
     if(!Array.isArray(list)||list.length>32||!list.every(located))return false;
   }
@@ -192,6 +212,8 @@ function receive(d,id){
     if(d.k!=='input')return;
     const c=unpackInput(d,game.inputs.get(id));
     game.inputs.set(id,c);
+  }else if(d.k==='lobby'&&!state&&Object.hasOwn(maps,d.map)){
+    lobbyMap(d.map);
   }else if(d.k==='state'&&validState(d.s)){
     if(shopping&&state?.round===d.s.round&&state.players[me].cash!==d.s.players[me].cash)audio.play('buy');
     updateGuest(d.s);
@@ -247,7 +269,9 @@ function broadcast(){
   if(link?.host&&ids.length>1)link.send({k:'state',s:pack(state)},state.stage!=='done');
 }
 function begin(type){
-  mode=type;finished=false;state=null;view.clear();
+  mode=type;finished=false;state=null;
+  if(type!=='online'){me=type==='solo'?Number($('#botSide').value):0;ids=[me];}
+  view.selectMap(selected.id);view.clear();
   game=makeMatch(view.geo,i=>ids.includes(i),type==='practice',e=>{
     event(e);if(link&&ids.length>1)link.send({k:'event',e});
   });
@@ -279,6 +303,7 @@ document.addEventListener('keydown',e=>{
   keys.add(e.code);updateControls();
   if(e.code==='Space')control.jump=true;
   if(e.code==='Tab')$('#table').hidden=false;
+  if(e.code==='KeyM')$('#map').classList.toggle('large');
   if(e.code==='KeyR')control.reload=true;
   if(e.code==='KeyQ'||e.code==='Digit6'){control.pick=5;control.fire=control.aim=false;}
   if(/^Digit[1-5]$/.test(e.code)){control.pick=Number(e.code[5])-1;control.fire=control.aim=false;}
@@ -307,7 +332,7 @@ function pump(){
   if(game){
     carry+=dt;
     while(carry>=1/60){
-      game.inputs.set(0,control);game.tick(1/60);carry-=1/60;
+      game.inputs.set(me,control);game.tick(1/60);carry-=1/60;
       if(state.round!==lastRound){resetLook();if(active)openShop();}
       if(shopping&&state.stage!=='ready')closeShop();
       if(state.stage==='done'){broadcast();finish();break;}

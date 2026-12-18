@@ -1,29 +1,19 @@
 // Texture maps in art/ are WebP conversions of Poly Haven CC0 materials.
 // Source pages: https://polyhaven.com/a/ followed by each ID in kinds.
-export const sites=[[-18,-3],[17,3]];
-export const buildings=[
-  [-17,-10,8,6.6,4],[17,-4,8,5.75,4],
-  [-8,12,8,6.7,9],[9.2,14,9,5.45,7],
-  [-6,-1.5,6.6,6.1,7],[6.3,-1.5,7.2,5.5,7],
-  [-8.7,-15,6,6.35,8],[6,-14,8,4.9,7],
-  [-21,11,5,4.9,8],[20,15,5,7,6],
-  [21,-16,6.5,5.6,7],[-19.5,-20,7,4.8,4]
-];
-export const crates=[[-13.7,-4.4],[-14,-2.5],[-21.9,-1.4],[13.2,3.8],[20.7,6],[20.7,4.15],
-[-1.9,8.5],[3.6,12.4],[-1.3,-10.9],[-14.4,8],[12.5,-12],[4.3,5],[-7,21],[14,-19.8],[-1.9,-19.7],[.52,-8.25],[0,6.14]];
+import {sitesRadius} from './maps.js';
 export function lighting(T,scene,renderer){
   scene.background=new T.Color(0xc4deed);
-  scene.fog=new T.FogExp2(0xffedda,.011);
+  scene.fog=new T.FogExp2(0xffedda,.0082);
   scene.add(new T.HemisphereLight(0xc0e2ff,0xeeb687,2.03));
   const sun=new T.DirectionalLight(0xffe6c6,3.22);
-  sun.position.set(-32,40,22);
+  sun.position.set(-75,97,51);
   sun.castShadow=true;
   const res=Math.min(renderer.capabilities.maxTextureSize,window.innerWidth>950?3072:2048);
   sun.shadow.mapSize.set(res,res);
-  Object.assign(sun.shadow.camera,{left:-36,right:36,top:36,bottom:-36,near:3,far:100});
+  Object.assign(sun.shadow.camera,{left:-76,right:76,top:76,bottom:-76,near:8,far:238});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.021;sun.shadow.bias=-.00013;
   scene.add(sun);
-  const sky=new T.Mesh(new T.SphereGeometry(102,40,24),new T.ShaderMaterial({
+  const sky=new T.Mesh(new T.SphereGeometry(139,40,24),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec3 v;
@@ -93,8 +83,8 @@ export function batch(T,root){
   for(const g of trash)g.dispose();
 }
 export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
-  const loader=new T.TextureLoader(),surfaces={},level=new T.Group();
-  scene.add(level);
+  const loader=new T.TextureLoader(),surfaces={};
+  let level,plan,desert;
   const kinds={plaster:'plastered_wall',stone:'sandstone_blocks_04',brick:'white_sandstone_bricks',wood:'wood_planks',road:'concrete_pavement',pave:'stone_floor'};
   await Promise.all(Object.entries(kinds).map(async ([key,name])=>{
     const [map,normalMap]=await Promise.all(['','_n'].map(async suffix=>{
@@ -114,20 +104,26 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
   let seed=10;
   function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
   function canvasMap(w,h,draw){
-    const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+    const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d',{willReadFrequently:true}),w,h);
     const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;return tex;
   }
   function sticker(name,draw,w=512,h=512){
     surfaces[name]=new T.MeshStandardMaterial({map:canvasMap(w,h,draw),vertexColors:true,alphaTest:.44,roughness:.9});
   }
-  for(const letter of ['A','B']){
-    sticker(letter,ctx=>{
+  for(const letter of ['A','B'])for(const reverse of [false,true]){
+    sticker((reverse?'back':'')+letter,ctx=>{
       ctx.fillStyle=letter==='A'?'#ad3515':'#146889';
       ctx.font='900 414px Arial';ctx.textAlign='center';ctx.fillText(letter,256,355);
       ctx.beginPath();
-      for(const [x,y] of [[85,402],[362,402],[362,370],[442,420],[362,478],[362,444],[85,444]])ctx.lineTo(letter==='B'?x:512-x,y);
+      for(const [x,y] of [[85,402],[362,402],[362,370],[442,420],[362,478],[362,444],[85,444]])ctx.lineTo((letter==='A')!==reverse?x:512-x,y);
       ctx.fill();
       for(let i=0;i<17500;i++)ctx.clearRect(rand()*512,rand()*512,rand()*4,rand()*5);
+    });
+  }
+  for(const [letter,hue] of [['A','#bc381d'],['B','#136f9b']]){
+    sticker('site'+letter,ctx=>{
+      ctx.fillStyle=hue;ctx.font='900 446px Arial';ctx.textAlign='center';ctx.fillText(letter,256,413);
+      for(let i=0;i<18000;i++)ctx.clearRect(rand()*512,rand()*512,rand()*4,rand()*5);
     });
   }
   sticker('stamp',ctx=>{
@@ -143,6 +139,18 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
       ctx.fillStyle='#deac53';ctx.fillRect(-7,-7,14,14);ctx.restore();
     }
   },1024,64);
+  sticker('rug',ctx=>{
+    ctx.fillStyle='#9c3025';ctx.fillRect(0,0,512,512);
+    for(const [color,inset,width] of [['#f6c872',11,5],['#452a30',28,18],['#f5cb91',46,4],['#e78d4b',59,3]]){
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.strokeRect(inset,inset,512-2*inset,512-2*inset);
+    }
+    for(let i=0;i<5;i++)for(let j=0;j<5;j++){
+      ctx.save();ctx.translate(98+i*79,98+j*79);ctx.rotate(pi/4);
+      ctx.fillStyle=(i+j)%2?'#e4ad68':'#381b28';ctx.fillRect(-24,-24,48,48);
+      ctx.fillStyle=(i+j)%2?'#963720':'#ffd78d';ctx.fillRect(-13,-13,26,26);ctx.restore();
+    }
+    ctx.fillStyle='#321c2140';for(let i=0;i<512;i+=3)ctx.fillRect(0,i,512,1);
+  });
   sticker('fan',ctx=>{
     ctx.fillStyle='#292e31';ctx.beginPath();ctx.arc(256,256,250,0,tau);ctx.fill();ctx.strokeStyle='#a1a39e';ctx.lineWidth=7;
     for(let i=20;i<250;i+=19){ctx.beginPath();ctx.arc(256,256,i,0,tau);ctx.stroke();}
@@ -258,8 +266,8 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
     const p=group(level,x,0,z);
     if(!remote)solid(x,z,w,h,d);
     shutters=[0x235369,0x29716c,0x31535a,0x215881][i%4];
-    const color=(urban?[0xffc191,0xb4d5dc,0xf6e3bc,0xe6997d,0xf0cd88,0xebd2be,0x9ec4d2]:[0xffe8cd,0xffe7b6,0xe78a6d,0x9dcbd3,0xffb785,0x75bbc1,0xffe9cf])[i%7];
-    const stone=!urban && (i===0||i===1);
+    const color=desert?[0xfcdeb8,0xe6b48b,0xffe6c6,0xffcf96,0xf3dbb7,0xf2ba8b,0xecdbc8][i%7]:(urban?[0xffc191,0xb4d5dc,0xf6e3bc,0xe6997d,0xf0cd88,0xebd2be,0x9ec4d2]:[0xffe8cd,0xffe7b6,0xe78a6d,0x9dcbd3,0xffb785,0x75bbc1,0xffe9cf])[i%7];
+    const stone=desert?i%3!==2:(i<2||i===11);
     box(p,0,h/2,0,w,h,d,color,stone?'stone':'plaster',stone?3.9:4,stone?1.13:1.75,true);
     if(!remote){
       box(p,0,.395,0,w+.07,.79,d+.07,urban?0xc1b8aa:0xe6caab,'brick',3,1.4,true);
@@ -282,35 +290,39 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
       box(p,-w*.22,h+1.13,.14,.53,1.47,.66,ivory,'plaster',2,1.44);
       box(p,-w*.22,h+1.9,.14,.68,.13,.8,0x974933);
     }
-    if(i%3===0)aerial(p,-.3,h+(urban?1:1.16),.16);
+    if(!remote&&i%4===0)aerial(p,-.3,h+(urban?1:1.16),.16);
     faces(p,w,d,(face,len,s)=>{
-      if(remote){
+      if(remote||len>26){
         if(len>=3.5)for(let k=-1;k<=1;k++){
-          for(let a=h-1.6;a>2.8;a-=2.75){
+          for(let a=h-1.6;a>h-3;a-=2.75){
             box(face,k*len*.29,a,.016,.78,1.2,.056,0x374245);
             box(face,k*len*.29,a-.61,.06,.98,.12,.19,ivory);
           }
         }
         return;
       }
-      const count=Math.floor(len/2.5);
+      const count=Math.min(4,Math.floor(len/3.6));
       if(h>=4.75)for(let k=0;k<count;k++){
         const dx=(k-(count-1)*.5)*len/count;
         if(stone){
           box(face,dx,h-1.37,.032,.57,1.01,.108,trim,'stone');
           box(face,dx,h-1.37,.091,.331,.836,.02,0x282728);
           box(face,dx,h-1.92,.109,.7,.111,.264,ivory,'stone');
-        }else windowAt(face,dx,h-1.52,k===0&&len>3.5&&s%2===0&&i!==4);
+        }else if(k===0&&s%2===0&&len>4)windowAt(face,dx,h-1.52,i%3===0);
+        else{
+          box(face,dx,h-1.57,.026,1.29,1.72,.083,trim,'plaster',2.4,1.5);
+          box(face,dx,h-1.57,.087,1.05,1.57,.072,0x293939);
+          for(const d of [-1,1])box(face,dx+d*.54,h-1.57,.148,.41,1.54,.075,shutters).rotation.y=d*.45;
+          box(face,dx,h-2.37,.11,1.47,.138,.26,ivory,'stone');
+        }
       }
-      if(len>2.35){
-        if((s===0&&i<2)||(i===2&&s===0)||(i===3&&s===0)){
-          plane(face,0,1.965,.059,1.94,1.94,(i%2)?'B':'A').rotation.z=(rand()-.5)*.12;
-        }else if((s+i)%3!==2||(!urban&&i===3&&s===3)){
+      if(len>2.35&&!plan.signs.some(([tx,tz])=>Math.abs(tx-face.position.x-x)<1.9&&Math.abs(tz-face.position.z-z)<1.9)){
+        if((s+i)%3!==2){
           door(face,0);
-          if(len>3&&h>4.5&&(i+s)%2===0&&(!stone||s%2===0))shade(face,0,2.96,Math.min(3.35,len-.2));
-        }else if(!stone&&len>3.1)windowAt(face,0,1.82);
+          if(len>4&&h>4.5&&(i+s)%2===0&&!stone)shade(face,0,3.35,3.65);
+        }else if(!stone&&len>4.1)windowAt(face,0,1.82);
       }
-      if(s===0&&len>4.5&&i%2===0){
+      if(!desert&&s===0&&len>4.5&&i%3===0){
         for(let bush=0;bush<44;bush++){
           const dx=len*.38-.8+rand()*1.41,dy=rand()**2*.95;
           const cl=rand()<.52?0x587531:rand()<.5?0xc92860:0xf05079;
@@ -318,16 +330,16 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
           bloom.scale.y=.8;
         }
       }
-      if(len>4.5&&!stone){
+      if(i%5===1&&len>4.5&&!stone){
         const off=len*.5-.79;
         box(face,off,1.41,.054,.394,.508,.11,0x605e55,'iron');
         box(face,off,1.41,.122,.346,.464,.036,0xbdb9a7,'plaster',1.4,1.5);
         for(let v=0;v<4;v++)box(face,off,1.46+v*.035,.145,.198,.013,.012,0x464944);
         for(const u of [-.08,.08])rod(face,[off+u,.06,.076],[off+u,1.23,.076],.018,iron);
       }
-      if(len>4.7&& !stone && (s+i)%2===1)services(face,-len*.5+.81,2.52);
-      if(!urban&&len>2.4)plane(face,0,h-.55,.011,len,.193,'ornament');
-      if(len>3&&!stone){
+      if(len>4.7&&!stone&&s===1&&i%2)services(face,-len*.5+.81,2.52);
+      if(!stone&&len>2.4)plane(face,0,h-.55,.011,len,.193,'ornament');
+      if(len>3&&!stone&&s%2===0){
         const dx=len/2-.24;
         rod(face,[dx,.14,.092],[dx,h-.2,.092],.054,0x81796a);
         for(let height=.38;height<h-.4;height+=1.36)rod(face,[dx,height,.092],[dx,height+.066,.092],.068,iron);
@@ -337,13 +349,17 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
   function gateway(p,width,base,top,depth,collide){
     const r=width/2;
     // Curved underside built from narrow solid sections with matching ray bounds.
-    for(let i=0;i<42;i++){
-      const dx=width/42,x=-r+(i+.5)*dx,y=base+Math.sqrt(r*r-x*x)*.76;
+    for(let i=0;i<18;i++){
+      const dx=width/18,x=-r+(i+.5)*dx,y=base+Math.sqrt(r*r-x*x)*.76;
       const stone=box(p,x,(y+top)/2,0,dx+.001,top-y,depth,0xffe6c6,'stone',3.3,1.1);
       const uv=stone.geometry.attributes.uv;
       const pos=stone.geometry.attributes.position;
       for(let j=16;j<24;j++)uv.setXY(j,(pos.getX(j)+x)/3.3,(pos.getY(j)+(y+top)/2)/3.3);
-      if(collide)solid(x+p.position.x,p.position.z,dx,top,depth,y);
+      if(collide){
+        const turned=p.rotation.y!==0;
+        if(turned)solid(p.position.x,p.position.z-x,depth,top,dx,y);
+        else solid(x+p.position.x,p.position.z,dx,top,depth,y);
+      }
     }
     for(const s of [-1,1]){
       const f=group(p,0,0,s*depth/2,s===1?0:pi);
@@ -376,7 +392,7 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
     });
     box(p,0,h+.72,0,2.46,1.5,2.46,0xfff1cf,'stone',2,1.28);
     box(p,0,h+1.44,0,2.8,.204,2.8,0xdbc69e);
-    mesh(p,new T.SphereGeometry(1.25,28,12,0,tau,0,pi/2),0,h+1.54,0,0x258789,'iron');
+    mesh(p,new T.SphereGeometry(1.25,28,12,0,tau,0,pi/2),0,h+1.54,0,desert?0xc57442:0x258789,'iron');
     rod(p,[0,h+2.62,0],[0,h+3.99,0],.065,0xeec279,.017);
     mesh(p,new T.SphereGeometry(.18,10,8),0,h+3.08,0,0xd9a73d,'iron');
   }
@@ -390,12 +406,12 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
     const crown=group(level,...pos(1));
     // Tapered, folded leaflets along gracefully drooping fronds.
     const verts=[],colors=[];
-    for(let i=0;i<22;i++){
+    for(let i=0;i<16;i++){
       const ang=i*2.4+.22*rand(),len=radius*(.72+rand()*.32),lift=.5+rand()*.95,drop=lift+.74-i*.065;
       const v=(t,w=0,dy=0)=>[Math.cos(ang)*t*len-w*Math.sin(ang),len*(lift*t-drop*t*t)+dy,Math.sin(ang)*t*len+w*Math.cos(ang)];
       const color=new T.Color([0x47632d,0x74913a,0x5e8030,0x8e9f4d][i%4]);
-      for(let j=0;j<24;j++){
-        const t=j/24,u=t+1/24;
+      for(let j=0;j<16;j++){
+        const t=j/16,u=t+1/16;
         for(const s of [-1,1]){
           const w=len*s*(.029+.13*Math.sin(t*pi))*(.66+rand()*.42);
           const tip=v(t+.058+rand()*.055,w,-Math.abs(w)*(.42+rand()*.69));
@@ -412,7 +428,7 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
     mesh(crown,g,0,0,0,0xffffff,'leaf');
   }
   function cargo(x,z,i){
-    const h=1.32+(i%3)*.2,w=1.76;
+    const h=[1.05,1.43,2.13][i%3],w=1.76;
     solid(x,z,1.8,h,1.8);
     const p=group(level,x,0,z);
     box(p,0,h/2,0,w-.1,h-.04,w-.1,0xfff9ef,'wood',1.88,1.72,true);
@@ -438,16 +454,18 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
   let ground;
   function floor(){
     if(ground){scene.remove(ground);ground.geometry.dispose();ground.material.aoMap.dispose();ground.material.dispose();}
-    const size=54;
+    const size=plan.limit*2+2;
     const ao=canvasMap(1024,1024,(ctx,w,h)=>{
       ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
       const sc=w/size;
-      for(const [blur,opacity] of [[25,.52],[7,.66],[2,.45]]){
-        ctx.filter='blur('+blur+'px)';
-        ctx.fillStyle='rgba(0,0,0,'+opacity+')';
-        for(const b of obstacles)ctx.fillRect((b.x-b.w/2)*sc+w/2,(b.z-b.d/2)*sc+h/2,b.w*sc,b.d*sc);
+      const mask=document.createElement('canvas');
+      mask.width=w;mask.height=h;
+      const fill=mask.getContext('2d');
+      for(const b of obstacles)fill.fillRect((b.x-b.w/2)*sc+w/2,(b.z-b.d/2)*sc+h/2,b.w*sc,b.d*sc);
+      for(const [blur,opacity] of [[20,.46],[6,.6],[2,.47]]){
+        ctx.filter='blur('+blur+'px)';ctx.globalAlpha=opacity;ctx.drawImage(mask,0,0);
       }
-      ctx.filter='none';
+      ctx.filter='none';ctx.globalAlpha=1;
       for(let i=0;i<88;i++){
         const x=rand()*w,y=rand()*h;
         const grad=ctx.createRadialGradient(x,y,0,x,y,10+rand()*74);
@@ -468,75 +486,161 @@ export async function makeWorld(T,renderer,scene,obstacles,coverBounds) {
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     g.setAttribute('uv1',g.attributes.uv.clone());
     const uv=g.attributes.uv;
-    for(let i=0;i<uv.count;i++){const m=urban?12:10;uv.setXY(i,uv.getX(i)*m,uv.getY(i)*m);}
-    const mat=(urban?surfaces.pave:surfaces.road).clone();
+    for(let i=0;i<uv.count;i++){const m=size/(desert?5.8:4.7);uv.setXY(i,uv.getX(i)*m,uv.getY(i)*m);}
+    const mat=(desert?surfaces.road:surfaces.pave).clone();
     mat.vertexColors=true;mat.aoMap=ao;mat.aoMapIntensity=1.35;
-    mat.color.set(urban?0xf0eff1:0xffe8cf).multiplyScalar(urban?2.45:2.02);
+    mat.color.set(desert?0xffe3ba:0xfff0de).multiplyScalar(desert?2.13:2.44);
     ground=new T.Mesh(g,mat);ground.rotation.x=-pi/2;ground.receiveShadow=true;scene.add(ground);
   }
 
-  seed=9523;
-  buildings.forEach((b,i)=>house(b,i));
-  crates.forEach(([x,z],i)=>cargo(x,z,i));
-  gateway(group(level,0,0,-1.5),5.4,3.2,6.15,5,true);
-  tower(-3.9,-27.9,13.2);tower(27.9,10,9.3);
-  // Overlook and broad steps on the western route.
-  box(level,-14,1.1,13,4,2.2,6,0xffe3c3,'stone',3,1.32,true);
-  solid(-14,13,4,2.2,6);
-  for(let k=0;k<11;k++){
-    const z=21.25-k*.5,h=(k+1)*.2;
-    box(level,-14,h/2,z,4,h,.5,0xffeadd,'stone',2.2,1.26,true);
-    solid(-14,z,4,h,.5);
+
+  function masonry(x,z,w,h,d){
+    const high=h>=2.6,low=h<.85;
+    box(level,x,h*.5,z,w,h,d,high?0xffdbac:0xf8ddbf,high?'stone':'brick',3.3,high?1.14:1.55,true);
+    if(!low)box(level,x,h-.056,z,w+.035,.112,d+.035,ivory,'stone',2.45,1.3);
+    solid(x,z,w,h,d);
   }
-  for(const [x,z,width,d,h] of [[-15.81,13,.38,6,2.94],[-13,10.16,2,.32,2.98],[15.18,-15,1,7,1.2],[-3.9,-17,.5,3,1.36],[12.7,7,5,.54,1.34]]){
-    box(level,x,h/2,z,width,h,d,ivory,'brick',2.6,1.61,true);
-    box(level,x,h-.056,z,width+.04,.112,d+.04,ivory,'stone',2,1.35);
-    solid(x,z,width,h,d);
-  }
-  for(let s=0;s<4;s++){
-    const p=group(level,[0,26.6,0,-26.6][s],0,[26.6,0,-26.6,0][s],s*pi/2);
-    solid(p.position.x,p.position.z,s%2?1.2:54,3.8,s%2?52:1.2);
-    box(p,0,1.9,0,53,3.8,1.2,0xffdac0,'brick',3.9,1.7,true);
-    box(p,0,3.77,0,53,.17,1.34,ivory,'stone',3,1.37);
-    for(let k=-4;k<=4;k++){
-      box(p,k*6.4,1.96,0,.68,3.92,1.54,ivory,'stone',2.8,1.12,true);
-      box(p,k*6.4,3.97,0,.84,.16,1.65,ivory,'stone',2.7,1.15);
-    }
-    for(const dx of [-16,9.6])door(group(p,dx,0,-.606,pi),0);
-    for(let j=-3;j<=3;j++){
-      const a=s*pi/2,r=31.4+rand()*4,t=j*8.6+rand()*1.2;
-      house([Math.cos(a)*t+Math.sin(a)*r,Math.cos(a)*r-Math.sin(a)*t,8.3,5+rand()*5.6,7.6],j+3+s,true);
-    }
-  }
-  for(const [x,z,h,r] of [[-6,9,8.5,4.7],[10,14,7.8,4.7],[-9,-12,8.9,4.6],[7,-14,8.3,4.3],[-24,-27,11,4.4],[-19,27,9,4.4],[27,16,10,4.6],[18,-4,8,4],[-18,-10,9.1,4.5],[-21,12,7,4.2]])palm(x,z,h,r);
-  for(const [a,b] of [[[-5,6.7,15],[6.2,5.5,14]],[[-7,6.1,1],[9,5.7,10.6]],[[-19,6.6,-8],[-19,5.1,9]],[[7,4.9,-12],[17,5.7,-5]],[[-7,6,-13],[5,4.9,-16]]]){
-    const f=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t-3.9*t*(1-t),a[2]+(b[2]-a[2])*t];
-    wire([a,f(.25),f(.5),f(.75),b]);
-    for(let i=1;i<23;i++){
-      const q=group(level,...f(i/23),Math.atan2(a[2]-b[2],b[0]-a[0]));
-      const g=new T.BufferGeometry();
-      g.setAttribute('position',new T.Float32BufferAttribute([-.17,0,0,.17,0,0,.04,-.35-rand()*.19,.052],3));g.computeVertexNormals();
-      mesh(q,g,0,0,0,[0xc84828,0xffe3a5,0x168895,0xefad3f][i%4],'leaf');
-    }
-  }
-  for(let i=0;i<2;i++){
-    const [x,z]=sites[i];
-    const c=i?0x196293:0xbe421f;
-    const ring=mesh(level,new T.RingGeometry(2.84,3,72),x,.015,z,c);
-    ring.rotation.x=-pi/2;
-    for(let j=0;j<12;j++){
-      const a=j*pi/6;
-      box(level,x+Math.sin(a)*2.65,.014,z+Math.cos(a)*2.65,.37,.017,.106,c).rotation.y=a;
-    }
-    plane(level,x,.022,z,2.62,2.62,i?'B':'A').rotation.x=-pi/2;
-  }
-    for(const o of obstacles){
-      if(o.w>42||o.d>42||o.h<2)continue;
-      for(let i=0;i<26;i++){
-        const s=rand()<.5?1:-1,dx=rand()-.5;
-        const m=mesh(level,new T.IcosahedronGeometry(.026+rand()*.047,0),o.x+dx*o.w,.004,o.z+s*(o.d*.5+.07+rand()*.48),rand()<.5?0x96826a:0xbfad95);
-        m.scale.set(1,.32,.72);m.rotation.y=rand()*pi;
+  function passage(x1,z1,x2,z2,y){
+    const x=(x1+x2)/2,z=(z1+z2)/2,w=x2-x1,d=z2-z1;
+    const h=y+1.6,p=group(level,x,0,z);
+    box(p,0,y+.8,0,w,1.6,d,desert?0xedbb8c:0xedc695,'stone',3.7,1.4);
+    box(p,0,h-.12,0,w+.18,.24,d+.18,ivory,'brick',2.8,1.5);
+    solid(x,z,w,h,d,y);
+    const cross=w>d,span=cross?d:w,len=cross?w:d;
+    const beam=group(p,0,0,0,cross?pi/2:0);
+    for(let i=0,n=Math.ceil(len/3.3);i<n;i++){
+      const dz=(i+.5-n/2)*len/n;
+      box(beam,0,y-.09,dz,span,.19,.24,0x92755f,'wood',2.1,1.6);
+      if(i%2===0){
+        box(beam,0,y-.23,dz,1.7,.16,.28,iron);
+        box(beam,0,y-.32,dz,1.58,.075,.22,0xffe6aa,'paint',2,5);
       }
     }
+  }
+  function ramp(x,z,dx,dz,w,steps){
+    for(let i=0;i<steps;i++){
+      const l=(i+.5)*.5,h=(i+1)*.2,cx=x+dx*l,cz=z+dz*l;
+      const a=dx?.5:w,b=dx?w:.5;
+      box(level,cx,h/2,cz,a,h,b,0xd1ad89,'brick',2.5,1.28,true);
+      box(level,cx,h-.045,cz,a+.016,.09,b+.016,ivory,'stone',2.9,1.36);
+      solid(cx,cz,a,h,b);
+    }
+  }
+  function boundary(){
+    const n=plan.limit;
+    for(let s=0;s<4;s++){
+      const a=s*pi/2,r=n+.6;
+      const p=group(level,Math.sin(a)*r,0,Math.cos(a)*r,a);
+      solid(p.position.x,p.position.z,s%2?1.2:n*2+2,5.1,s%2?n*2:1.2);
+      box(p,0,2.55,0,n*2+2,5.1,1.2,0xffdcaf,'brick',4.5,1.54,true);
+      box(p,0,5.07,0,n*2+2,.2,1.36,ivory,'stone',3,1.37);
+      for(let k=-6;k<=6;k++){
+        box(p,k*8,2.56,0,.62,5.12,1.47,ivory,'stone',2.8,1.13,true);
+        box(p,k*8,5.2,0,.81,.19,1.6,ivory,'stone',2.7,1.23);
+      }
+      for(let j=-4;j<=4;j++){
+        const d=n+6.6+rand()*2,t=j*12+rand()*2;
+        house([Math.cos(a)*t+Math.sin(a)*d,Math.cos(a)*d-Math.sin(a)*t,11.8,6+rand()*6.5,10],j+4+s,true);
+      }
+    }
+  }
+  function banner(a,b){
+    const f=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t-4.9*t*(1-t),a[2]+(b[2]-a[2])*t];
+    wire([a,f(.25),f(.5),f(.75),b]);
+    for(let i=1;i<28;i++){
+      const q=group(level,...f(i/28),Math.atan2(a[2]-b[2],b[0]-a[0]));
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute([-.23,0,0,.23,0,0,.04,-.48-rand()*.23,.088],3));g.computeVertexNormals();
+      mesh(q,g,0,0,0,[0xca4b2d,0xffeba5,0x168895,0xefad3f][i%4],'leaf');
+    }
+  }
+  function target(x,z,i){
+    const c=i?0x196293:0xbe421f,R=sitesRadius;
+    const ring=mesh(level,new T.RingGeometry(R-.16,R,80),x,.015,z,c);
+    ring.rotation.x=-pi/2;
+    for(let j=0;j<20;j++){
+      const a=j*pi/10;
+      box(level,x+Math.sin(a)*(R-.4),.014,z+Math.cos(a)*(R-.4),.42,.017,.106,c).rotation.y=a;
+    }
+    plane(level,x,.021,z,3.8,3.8,i?'siteB':'siteA').rotation.x=-pi/2;
+  }
+  function sign(x,z,dir,letter){
+    const p=group(level,x,0,z,dir*pi/2);
+    const here=dir===0&&z< -24;
+    const size=here?3.9:2.55;
+    const y=here?2.52:z>25?3.24:2.21;
+    box(p,0,y,.09,size+.32,size+.32,.23,0xffebc6,'plaster',2.7,1.85);
+    const icon=here?'site':dir===2||(dir===-1&&letter==='A')||(dir===1&&letter==='B')?'back':'';
+    plane(p,0,y,.219,size,size,icon+letter);
+  }
+  function canopy(x,z,w,d,y){
+    const p=group(level,x,0,z);
+    for(const s of [-1,1]){
+      rod(p,[s*w/2,y,-d/2],[s*w/2,y,d/2],.067,iron);
+      for(const t of [-1,1]){
+        rod(p,[s*w/2,0,t*d/2],[s*w/2,y+.09,t*d/2],.098,iron);
+        solid(x+s*w/2,z+t*d/2,.22,y,.22);
+      }
+    }
+    for(let j=0;j<12;j++){
+      const dx=w/12*(j-5.5),color=j%3===0?0xf9d19a:0xb74024;
+      box(p,dx,y,0,w/12+.003,.063,d,color);
+      box(p,dx,y-.17,d/2,w/12+.003,.34,.06,color);
+    }
+    solid(x,z,w,y+.032,d,y-.032);
+  }
+  return function build(map){
+    plan=map;desert=map.id==='sirocco';
+    if(level){
+      scene.remove(level);
+      level.traverse(o=>o.geometry?.dispose());
+    }
+    level=new T.Group();scene.add(level);
+    obstacles.length=0;coverBounds.length=0;seed=desert?1589:9523;
+    map.blocks.forEach(([a,b,c,d,h],i)=>house([(a+c)*.5,(b+d)*.5,c-a,h,d-b],i));
+    for(const [x,z,i] of map.crates)cargo(x,z,i);
+    for(const [x,z,w,base,top,depth,turn] of map.arches)gateway(group(level,x,0,z,turn?pi/2:0),w,base,top,depth,true);
+    for(const [a,b,c,d,h] of map.walls)masonry((a+c)/2,(b+d)/2,c-a,h,d-b);
+    for(const item of map.roofs)passage(...item);
+    for(const item of map.stairs)ramp(...item);
+    for(const item of map.towers)tower(...item);
+    for(const item of map.palms)palm(...item);
+    for(const item of map.flags)banner(...item);
+    for(const item of map.signs)sign(...item);
+    const x=desert?-1:1,z=desert?-38:-34;
+    sign(x+1.86,z,2,'A');sign(x-1.86,z,2,'B');
+    if(desert){
+      // Narrow passages between the iron-bound wooden gate leaves.
+      for(const [x,z,w,turn] of [[-8,-10.575,2.45,1],[-3.81,-9.43,2.45,1],[31.2,24.1,3.6,1],[35.8,21.95,3.5,1]]){
+        const p=group(level,x,0,z,turn*pi/2);
+        box(p,0,2.18,0,w,4.36,.45,0xa56638,'wood',2.3,2.5);
+        for(const y of [.27,1.66,3.27,4.15]){
+          box(p,0,y,0,w+.05,.15,.49,0x433d37,'iron');
+          for(let j=-2;j<=2;j++)box(p,j*w/5,y,0,.064,.067,.54,0xc3aa7a,'iron');
+        }
+      }
+      // Copper domes above the reservoir, outside the playable footprint.
+      for(const [x,z,r,h] of [[-37,-45,3.65,10],[22,-48,5,10],[35,33,2.62,8]]){
+        mesh(level,new T.SphereGeometry(r,36,14,0,tau,0,pi/2),x,h,z,0x409692,'iron');
+        mesh(level,new T.CylinderGeometry(r,r,1.5,36),x,h-.75,z,0xecc28c,'stone',1.45);
+        rod(level,[x,h+r,z],[x,h+r+1.4,z],.085,0xdcae52,.027);
+      }
+    }else{
+      // Textile arcade and the palace's tiled parapet are navigation landmarks.
+      for(const z of [-2,1.3,4.6,7.9]){
+        plane(level,-29.66,2.1,z,2.67,3.54,'rug').rotation.y=pi/2;
+        rod(level,[-29.66,3.92,z-1.42],[-29.66,3.92,z+1.42],.064,iron);
+      }
+      plane(level,42,2.44,-8.04,5.93,.36,'ornament').rotation.y=pi;
+      plane(level,-.97,3.03,-9.96,5.28,.29,'ornament');
+      canopy(-34,-22,14,6,5.35);
+      canopy(-21,23,9,5,5.1);
+      // Lintel above the elevated view over the central court.
+      box(level,-.95,6,-10.4,5.3,2.5,.8,0xffe4c4,'stone',3.3,1.22);
+      solid(-.95,-10.4,5.3,7.25,.8,4.75);
+    }
+    boundary();
+    map.sites.forEach(([x,z],i)=>target(x,z,i));
     floor();batch(T,level);scene.updateMatrixWorld(true);
+  };
 }

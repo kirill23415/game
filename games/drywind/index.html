@@ -6,8 +6,8 @@
 <title>Сухой ветер — Игры Кирилла</title>
 <link rel="preload" href="cover.webp" as="image">
 <link rel="preload" href="armory.webp?v=4" as="image">
-<link rel="stylesheet" href="style.css?v=5">
-<script type="importmap">{"imports":{"./economy.js":"./economy.js?v=4","./match.js?v=2":"./match.js?v=4","./models.js?v=2":"./models.js?v=5","./view.js?v=2":"./view.js?v=5"}}</script>
+<link rel="stylesheet" href="style.css?v=6">
+<script type="importmap">{"imports":{"./economy.js":"./economy.js?v=4","./match.js?v=2":"./match.js?v=6","./models.js?v=2":"./models.js?v=5","./view.js?v=2":"./view.js?v=6","./world.js":"./world.js?v=6","./room.js?v=2":"./room.js?v=6","./sound.js?v=2":"./sound.js?v=6"}}</script>
 <script src="peer.js" defer></script>
 </head>
 <body>
@@ -19,7 +19,7 @@
   <div id="blood"></div>
   <div id="score"><strong id="gold">0</strong><section><b id="timer"></b><small id="alive"></small></section><strong id="blue">0</strong></div>
   <canvas id="map" width="384" height="384"></canvas>
-  <div id="side"></div>
+  <div id="side"></div><div id="objective"></div>
   <div id="feed"></div>
   <div id="focus"><i></i></div>
   <div id="hint"></div><div id="bar" hidden><div></div></div>
@@ -61,15 +61,22 @@
   <article>
     <section id="main">
       <h1>Сухой <span>ветер</span></h1>
-      <p class="meta">Альмира　<span>/</span>　Перехват　<span>/</span>　3 × 3</p>
+      <p class="meta">Закладка бомбы　<span>/</span>　3 × 3</p>
+      <div id="mapChoice" role="group" aria-label="Выбор карты">
+        <button data-map="almira" aria-pressed="true"><b>Альмира</b><small>Дворец и рынок</small></button>
+        <button data-map="sirocco" aria-pressed="false"><b>Сирокко</b><small>Тоннели и длинная</small></button>
+      </div>
       <div class="actions">
         <button id="online" class="primary" disabled>Загрузка…</button>
-        <button id="solo" disabled>Матч с ботами</button>
-        <button id="range" disabled>Тренировка оружия и гранат</button>
+        <div class="botMatch"><button id="solo" disabled>Матч с ботами</button>
+          <select id="botSide" aria-label="Сторона в матче с ботами"><option value="0">Атака</option><option value="1">Защита</option></select>
+        </div>
+        <button id="range" disabled>Тренировка</button>
       </div>
     </section>
     <section id="network" hidden>
       <h2>Игра по сети</h2>
+      <p class="chosen"></p>
       <div class="actions">
         <button class="primary" id="create">Создать комнату</button>
         <form id="joinForm"><input id="code" aria-label="Код комнаты" placeholder="Код комнаты" autocomplete="off" maxlength="12" spellcheck="false"><button>Войти</button></form>
@@ -90,7 +97,7 @@
       <button class="back">‹　Назад</button>
     </section>
     <section id="lobby" hidden>
-      <h2>Комната</h2>
+      <h2>Комната</h2><p id="lobbyMap"></p>
       <div id="invite"><b id="roomCode"></b><button id="copy">Скопировать ссылку</button></div>
       <div id="players"></div><p id="wait"></p>
       <button class="primary" id="start">Начать матч</button>
@@ -108,12 +115,12 @@
     </section>
     <p id="status" role="status"></p>
   </article>
-  <footer>До 4 побед <i></i> Атака включает маяк на A или B, защита мешает.</footer>
+  <footer>До 4 побед <i></i> Удерживай E на A или B. Клавиша M откроет карту.</footer>
 </div>
 <dialog id="guide">
   <form method="dialog"><button aria-label="Закрыть">×</button></form>
   <h2>Управление</h2>
-  <p>Атака удерживает E внутри круга 3 секунды, затем защищает маяк 32 секунды. Защита отключает его за 4 секунды. До активации можно выиграть, устранив всех соперников.</p>
+  <p>Бомба у одного из бойцов атаки. Для установки удерживай E на A или B 3 секунды. Если боец выбыл, подбери бомбу на жёлтой отметке. У защиты есть 40 секунд до взрыва. Подойди к бомбе и удерживай E 5 секунд.</p>
   <dl>
     <dt>Движение · тихий шаг</dt><dd>W A S D · Shift</dd>
     <dt>Прыжок · присесть</dt><dd>Пробел · C</dd>
@@ -123,12 +130,13 @@
     <dt>Осколочная · дымовая</dt><dd>2 · 3</dd>
     <dt>Световая · ложная</dt><dd>4 · 5</dd>
     <dt>Бросок · короткий бросок</dt><dd>ЛКМ · ПКМ</dd>
-    <dt>Маяк · таблица · меню</dt><dd>E · Tab · Esc</dd>
+    <dt>Бомба · карта</dt><dd>E · M</dd>
+    <dt>Таблица · меню</dt><dd>Tab · Esc</dd>
   </dl>
   <p>На закупку даётся 10 секунд. В начале матча у тебя $800. За устранение +$300, за победу в раунде +$2 000, за поражение +$1 400. После гибели остаются деньги и бесплатный USP. На тренировке арсенал открыт по B весь матч.</p>
-  <p>Выбери гранату, чтобы увидеть траекторию. Удерживай Shift для показа короткого броска. Световая ослепляет на 5 секунд, даже союзников и тебя.</p>
+  <p>На тренировке можно ставить и обезвреживать бомбу самому. Выбери гранату, чтобы увидеть траекторию. Удерживай Shift для показа короткого броска. Световая ослепляет на 5 секунд, даже союзников и тебя.</p>
 </dialog>
 </main>
-<script type="module" src="game.js?v=5"></script>
+<script type="module" src="game.js?v=6"></script>
 </body>
 </html>

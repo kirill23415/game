@@ -62,6 +62,10 @@ export function sounds(){
     make('hit',[[0,.035,.23,3000,1200,1],[.021,.064,.11,1254,910]]);
     make('kill',[[0,.18,.28,470,280],[.085,.24,.24,249,121]]);
     make('use',[[0,.23,.17,360,660],[.119,.15,.16,790,990]]);
+    make('pickup',[[0,.17,.22,505,801],[.09,.22,.14,803,1301]]);
+    make('drop',[[0,.35,.61,190,43],[.06,.22,.65,1605,182,1.6]]);
+    make('defused',[[0,.25,.15,920,920],[.18,.25,.17,763,763],[.34,.42,.18,490,490]]);
+    make('boom',[[0,.16,.91,8700,310,1],[0,1.25,1.12,117,24],[.04,2,1,1120,53,3],[.17,2.4,.91,550,48,3],[.45,2.65,.6,345,64,3]]);
     make('beep',[[0,.145,.14,970,970]]);
     make('armed',[[0,.25,.16,760,960],[.2,.32,.16,1050,1050]]);
     make('round',[[0,.27,.23,426,326],[.203,.35,.165,426,426]]);
@@ -81,7 +85,7 @@ export function sounds(){
     source.playbackRate.value=kind==='reload'&&guns[gun]?1.65/guns[gun].reload:.965+Math.random()*.07;
     if(listener&&Number.isFinite(e?.x)){
       const dx=e.x-listener.x,dz=e.z-listener.z,d=Math.hypot(dx,dz);
-      const power=['shot','blast','flash','beep'].includes(kind)?11:4.7;
+      const power=kind==='boom'?48:['shot','blast','flash','beep'].includes(kind)?11:4.7;
       scale/=1+(d/power)**1.65;
       pan.pan.value=Math.max(-1,Math.min(1,(dx*Math.cos(listener.yaw)-dz*Math.sin(listener.yaw))/Math.max(1.6,d)));
     }
