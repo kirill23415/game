@@ -1,3 +1,4 @@
+import {guns} from './economy.js';
 // Original procedural effects. Build the short samples once, then spatialize each voice.
 export function sounds(){
   let ac,master,filter,compress,volume=.58;
@@ -25,6 +26,18 @@ export function sounds(){
       samples[name]=buf;
     }
     const tick=[0,.052,.23,1450,660,1];
+    make('buy',[[0,.047,.16,1100,510,1],[.037,.14,.12,760,805],[.088,.19,.09,1130,1150]]);
+    make('reward',[[0,.16,.098,925,928],[.085,.27,.11,1469,1500]]);
+    for(const [id,pitch,tail,crack] of [
+      ['usp',250,.21,.23],['eagle',151,.65,.82],['tec',331,.28,.52],['ump',200,.36,.48],
+      ['ak',189,.47,.86],['ssg',241,.77,.71],['awp',128,1.27,1]
+    ]){
+      const layers=[[0,.051,crack,11100,4900,1],[0,tail*.45,.82,pitch,43],
+       [.004,tail*.54,.76,pitch*16,94,2],[.071,tail,.6,1460,128,2],[.143,tail,.47,724,163,2]];
+      if(guns[id].scope)layers.push([tail*.39,.105,.35,4140,1450,1],[tail*.58,.15,.34,1370,340,2],[tail*.61,.091,.18,587,267]);
+      if(id==='usp')layers.push([.037,.09,.16,480,172]);
+      make('shot-'+id,layers);
+    }
     make('click',[tick,[.016,.047,.09,810,550]]);
     make('step',[[0,.127,.53,580,80,2],[.03,.15,.25,4100,870,1],[0,.089,.13,144,61]]);
     make('jump',[[0,.24,.31,2800,640,1,.04],[0,.15,.24,161,96]]);
@@ -63,7 +76,9 @@ export function sounds(){
     if(kind==='equip'&&e?.slot)kind='pin';
     if(!Object.hasOwn(samples,kind))return;
     const source=ac.createBufferSource(),gain=ac.createGain(),pan=ac.createStereoPanner();
-    source.buffer=samples[kind];source.playbackRate.value=.965+Math.random()*.07;
+    const gun=e?.gun;
+    source.buffer=kind==='shot'&&samples['shot-'+gun]?samples['shot-'+gun]:samples[kind];
+    source.playbackRate.value=kind==='reload'&&guns[gun]?1.65/guns[gun].reload:.965+Math.random()*.07;
     if(listener&&Number.isFinite(e?.x)){
       const dx=e.x-listener.x,dz=e.z-listener.z,d=Math.hypot(dx,dz);
       const power=['shot','blast','flash','beep'].includes(kind)?11:4.7;

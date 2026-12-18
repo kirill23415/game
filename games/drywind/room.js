@@ -1,9 +1,9 @@
 // The room creator runs the simulation. Clients only submit controls.
-import {clamp} from './match.js';
+import {clamp} from './match.js?v=2';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const codeOf=text=>text.trim().toUpperCase().replace(/\s|-/g,'');
 const randomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('');
-const prefix='drywind-v1-';
+const prefix='drywind-v2-';
 export function room(code,onStatus,onMessage,onPlayers,onExit){
   const host=!code;
   if(host)code=randomCode();
@@ -17,7 +17,7 @@ export function room(code,onStatus,onMessage,onPlayers,onExit){
   }
   function fail(s){if(stopped)return;stop();onExit(s);}
   const safeSend=(c,d,drop=false)=>{
-    if(!c?.open||(drop&&c.dataChannel?.bufferedAmount>32000))return;
+    if(!c?.open||c.dataChannel?.readyState!=='open'||(drop&&c.dataChannel?.bufferedAmount>32000))return;
     try{c.send(d);}catch{c.close();}
   };
   function send(data,drop=false){
@@ -56,7 +56,7 @@ export function room(code,onStatus,onMessage,onPlayers,onExit){
       c.last=Date.now();
       if(d.k==='ping')return;
       if(host){
-        if(clients.get(slot)===c&&d.k==='input')onMessage(d,slot);
+        if(clients.get(slot)===c&&(d.k==='input'||d.k==='buy'))onMessage(d,slot);
         return;
       }
       if(d.k==='full')return fail('В комнате уже шесть игроков.');
@@ -103,7 +103,7 @@ export function unpackInput(d,old){
   return {yaw:num(d.yaw,10000),pitch:num(d.pitch,1.48),mx:num(d.mx,1),mz:num(d.mz,1),
     low:!!d.low,use:!!d.use,aim:!!d.aim,walk:!!d.walk,fire:!!d.fire,jump:!!(d.jump||old?.jump),reload:!!(d.reload||old?.reload),
     tap:[1,2].includes(d.tap)?d.tap:old?.tap||0,
-    pick:Number.isInteger(d.pick)&&d.pick>=0&&d.pick<=4?d.pick:old?.pick??null};
+    pick:Number.isInteger(d.pick)&&d.pick>=0&&d.pick<=5?d.pick:old?.pick??null};
 }
 export function pack(state){
   // Omit private bot goals and ballistic velocities. Quantize positions.

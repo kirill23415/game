@@ -1,3 +1,4 @@
+import {guns} from './economy.js';
 import {batch} from './world.js';
 export function arsenal(T,scene){
   const pi=Math.PI;
@@ -106,13 +107,18 @@ export function arsenal(T,scene){
       tube(body,elbow,hand,.074,sleeve,0,.05);
       ball(body,...hand,.057,.066,.082,rubber);
     }
-    box(gear,.057,1.394,.355,.072,.113,.52,metal);
-    box(gear,.057,1.31,.418,.051,.238,.091,rubber).rotation.x=.15;
-    box(gear,.057,1.489,.309,.062,.083,.092,black);
-    tube(gear,[.057,1.388,.564],[.057,1.388,.822],.022,black);
+    gear.position.set(.057,1.39,.345);
+    gear.rotation.y=pi;gear.scale.setScalar(.81);
+    let shown=null;
+    function wield(id){
+      if(shown===id)return;
+      gear.clear();shown=id;
+      gear.add(rack[id].clone());gear.children[0].visible=true;
+    }
+    
     box(body,0,1.297,.214,.22,.036,.012,band,3);
     box(body,0,1.253,-.219,.24,.046,.017,band,3);
-    batch(T,body);batch(T,gear);
+    batch(T,body);
     const muzzle=group(model,.057,1.388,.825);
     const hitParts=[...body.children,...legs[0].children,...legs[1].children];
     const shadow=new T.Mesh(new T.PlaneGeometry(.88,.7),new T.MeshBasicMaterial({map:sole,transparent:true,opacity:.61,depthWrite:false}));
@@ -121,14 +127,14 @@ export function arsenal(T,scene){
     const bg=new T.Mesh(new T.BoxGeometry(.61,.052,.014),new T.MeshBasicMaterial({color:0x1d1c19}));
     const health=new T.Mesh(new T.BoxGeometry(.57,.024,.016),new T.MeshBasicMaterial({color:0xf78053}));
     health.position.z=.006;bar.add(bg,health);
-    const bot={model,bar,health,left:legs[0],right:legs[1],muzzle,hitParts,phase:i*1.7,hp:100};
+    const bot={model,bar,health,wield,left:legs[0],right:legs[1],muzzle,hitParts,phase:i*1.7,hp:100};
     for(const part of hitParts)part.userData.bot=bot;
     return bot;
   }
 
   // Render the first-person model with its own depth buffer and field of view.
   const view=new T.Scene(),lens=new T.PerspectiveCamera(64,1,.012,4);
-  const blaster=group(view),gun=group(blaster);
+  const blaster=group(view),classic=group(blaster),gun=group(classic);
   const fill=new T.HemisphereLight(0xcfe3ff,0xe3c199,2.1);
   const key=new T.DirectionalLight(0xffefd7,3.8);
   const rim=new T.DirectionalLight(0xd3eaff,2.14);
@@ -177,7 +183,7 @@ export function arsenal(T,scene){
   box(gun,0,.139,-.016,.047,.009,.045,metal,1,.003);
   box(gun,0,.079,.005,.039,.011,.01,black,1,.002);
   const lensPane=new T.Mesh(new T.PlaneGeometry(.056,.05),new T.MeshBasicMaterial({color:0x5de4f9,transparent:true,opacity:.105,depthWrite:false}));
-  lensPane.position.set(0,.106,-.025);blaster.add(lensPane);
+  lensPane.position.set(0,.106,-.025);classic.add(lensPane);
   for(let i=0;i<2;i++){
     const x=i?.019:-.019;
     tube(gun,[x,.07,.029],[x,.07,.035],.005,edge,1,.005,16);
@@ -196,8 +202,8 @@ export function arsenal(T,scene){
   const ink=plate.getContext('2d');ink.fillStyle='#ccc9b8';ink.font='bold 56px monospace';
   ink.fillText('K-17  //  03',4,56);ink.font='36px monospace';ink.fillText('DRY WIND   7146',5,109);
   const label=new T.Mesh(new T.PlaneGeometry(.084,.021),new T.MeshStandardMaterial({map:new T.CanvasTexture(plate),alphaTest:.32}));
-  label.rotation.y=-pi/2;label.position.set(-.042,.018,.016);blaster.add(label);
-  const mag=group(blaster,0,-.083,-.081);
+  label.rotation.y=-pi/2;label.position.set(-.042,.018,.016);classic.add(label);
+  const mag=group(classic,0,-.083,-.081);
   box(mag,0,-.092,-.018,.062,.204,.102,0x333b40,1,.007).rotation.x=.17;
   for(let i=0;i<6;i++)box(mag,0,-.045-i*.027,-.008-i*.0046,.065,.008,.106,black,0,.002).rotation.x=.17;
   batch(T,mag);
@@ -241,15 +247,166 @@ export function arsenal(T,scene){
     flash.add(spark);
   }
   flash.add(new T.PointLight(0xff9a32,.28,.75));flash.visible=false;
+  const rack={k17:classic},muzzles={k17:-.59,ump:-.41,ak:-.62,ssg:-.75,awp:-.82,tec:-.265,usp:-.345,eagle:-.205};
+  const green=0x71834d,walnut=0x9e4c24;
+  function model(id){
+    const g=rack[id]=group(blaster);
+    const B=(x,y,z,w,h,d,c=metal,m=1,b=.003)=>box(g,x,y,z,w,h,d,c,m,b);
+    const barrel=(a,b,y,r,c=black,r2=r)=>tube(g,[0,y,a],[0,y,b],r,c,1,r2,24);
+    const pin=(x,y,z,r,c=edge)=>tube(g,[x,y,z],[x-.006,y,z],r,c,1,r,12);
+    const end=muzzles[id],heavy=id==='awp';
+    if(guns[id].side){
+      const large=id==='eagle',tec=id==='tec',chassis=large?0xb1aba0:tec?0x42484a:0x343b40;
+      B(0,-.071,.048,.052,.147,.072,black,0,.009).rotation.x=-.19;
+      B(0,-.145,.062,.059,.017,.082,metal,1);
+      B(0,-.032,-.023,.053,.041,.228,rubber,0,.008);
+      B(0,-.064,-.037,.018,.009,.08,metal);
+      B(0,-.046,-.074,.018,.038,.009,metal);
+      B(0,-.049,-.014,.01,.024,.009,edge).rotation.x=.32;
+      if(tec){
+        barrel(.102,-.207,0,.035,chassis);
+        barrel(-.11,-.227,0,.033,metal);
+        barrel(-.222,end,0,.02,black);
+        for(let i=0;i<5;i++){
+          pin(-.031,0,-.126-.02*i,.007,black);
+          B(0,.034,-.126-.02*i,.017,.003,.011,black,1,.001);
+        }
+        B(0,-.115,-.09,.041,.174,.059,metal,1,.004).rotation.x=.12;
+        B(0,-.203,-.1,.051,.016,.063,black);
+        barrel(.104,.11,0,.034,black);
+        pin(-.032,.009,.022,.008);pin(-.054,.009,.022,.016);
+        tube(g,[-.031,.009,.022],[-.056,.009,.022],.008,black,1);
+      }else{
+        B(0,.005,large?-.052:-.019,large?.065:.056,large?.067:.056,large?.298:.222,chassis,1,.008);
+        B(0,.036,large?-.067:-.019,.032,.011,large?.259:.204,large?0x918b7f:metal);
+        for(let i=0;i<9;i++)B(large?-.032:-.028,.002,.081-i*.006,.003,.037,.0027,large?0x726962:edge,1,.001).rotation.x=-.19;
+        B(0,.032,-.015,.022,.009,.064,black,1);
+        B(0,.036,-.02,.016,.005,.041,edge,1,.001);
+        B(0,.003,.095,.037,.032,.018,black);
+        if(!large){
+          barrel(-.115,-.15,0,.016);barrel(-.147,end,0,.027,black);
+          for(let i=0;i<6;i++)ring(g,0,0,-.16-i*.007,.027,.0015,edge);
+          barrel(end+.021,end,0,.028,metal);
+        }
+      }
+      for(const s of [-1,1]){
+        B(.018*s,.045,.072,.013,.019,.02,black,1,.002);
+        B(.018*s,.046,.083,.005,.005,.002,0xb7e6be,3,.001);
+        for(let i=0;i<5;i++)B(.026*s,-.073-i*.01,.05,.004,.004,.055,edge,0,.001);
+      }
+      B(0,.045,large||tec?-.182:-.103,.008,.019,.016,black,1,.002);
+      B(0,.049,large||tec?-.172:-.093,.005,.006,.003,0xff9837,3,.001);
+      B(-.031,-.018,.032,.008,.012,.044,edge);
+      pin(-.026,-.028,.065,.005,black);
+    }else{
+      const ak=id==='ak',ump=id==='ump',stock=ak?walnut:ump?0x343940:heavy?green:0xbb976a;
+      const front=ump?-.331:ak?-.353:heavy?-.423:-.382;
+      B(0,-.011,.012,.076,.102,.329,ump?0x30353b:metal,1,.011);
+      B(0,-.032,.27,.069,.089,.206,stock,0,.012);
+      B(0,-.059,.386,.084,.162,.116,stock,0,.015);
+      B(0,-.059,.444,.087,.164,.02,rubber,0,.005);
+      B(0,-.119,.081,.05,.154,.08,black,0,.009).rotation.x=-.23;
+      B(0,-.098,.004,.02,.01,.094,metal);B(0,-.079,-.04,.02,.043,.01,black);
+      barrel(-.149,end,0,ump?.017:ak?.014:.019,metal);
+      barrel(end+.067,end,0,.023,black);
+      for(let i=0;i<3;i++)ring(g,0,0,end+.018+i*.009,.022,.002,edge);
+      for(let i=0;i<4;i++)pin(-.036,-.018,.136-i*.087,.006);
+      if(ak){
+        barrel(.168,-.116,.016,.041,0x44484c);
+        for(let j=0;j<4;j++)ring(g,0,.016,.139-j*.036,.041,.0015,0x33363a);
+        B(0,-.021,-.245,.085,.067,.201,walnut,0,.015);
+        barrel(-.124,-.313,.026,.031,0xac5324);
+        for(let j=0;j<7;j++){
+          B(-.042,-.039+j*.006,-.239,.002,.002,.124+j*.005,j%2?0x783c21:0xc96732,0,.0007).rotation.x=.01*j;
+        }
+        B(0,.026,-.32,.072,.063,.029,black);
+        barrel(-.315,-.418,.025,.018,metal);
+        tube(g,[0,.029,-.415],[0,0,-.463],.019,black,1);
+        B(0,.041,-.536,.027,.09,.032,metal);
+        ring(g,0,.079,-.536,.022,.004,black);
+        B(0,.077,-.536,.005,.03,.004,edge,1,.001);
+        B(0,.058,-.09,.033,.014,.091,black);
+        for(const s of [-1,1])B(s*.015,.069,-.051,.019,.016,.013,metal);
+        for(let i=0;i<8;i++){
+          const y=-.074-.028*i,z=-.086-.00152*i*i;
+          B(0,y,z,.055,.046,.101,metal,1,.005).rotation.x=.107*i;
+          B(-.028,y,z-.012,.004,.037,.009,edge,1,.001).rotation.x=.107*i;
+        }
+      }else{
+        B(0,-.021,(front-.11)/2,.083,.095,-front-.11,stock,0,.012);
+        B(0,.044,-.035,.051,.022,.39,black);
+        for(let i=0;i<24;i++)B(0,.059,.147-i*.016,.056,.011,.009,edge,1,.002);
+        for(let j=0;j<7;j++){
+          B(-.042,-.01,-.153-j*.024,.003,.017,.014,black,1,.001);
+          B(-.039,.016,-.153-j*.024,.003,.008,.014,metal,1,.001);
+        }
+        if(ump){
+          B(0,-.174,-.086,.053,.252,.078,black,1,.004).rotation.x=.095;
+          for(let j=0;j<5;j++)B(-.027,-.121-j*.032,-.084-j*.003,.003,.013,.046,metal,1,.001);
+          B(0,.042,-.296,.036,.064,.034,metal);
+          ring(g,0,.083,-.296,.027,.005,black);
+          B(0,.078,-.296,.005,.033,.005,edge,1,.001);
+          B(0,.071,.061,.071,.021,.054,metal);
+          for(const s of [-1,1])B(s*.027,.09,.062,.009,.05,.043,black);
+          B(-.04,-.006,.032,.006,.02,.179,black);
+          B(-.053,.024,-.158,.036,.025,.048,edge);
+          for(let j=0;j<3;j++)B(-.04,-.029,.11-j*.012,.004,.008,.007,0xd94728,0,.001);
+        }else{
+          B(0,-.049,.011,.087,.069,.366,stock,0,.011);
+          B(0,-.109,-.089,.061,.091,.119,black,1,.006);
+          for(let j=0;j<2;j++)B(0,-.107,-.127+j*.073,.065,.074,.009,edge);
+          barrel(.159,-.301,.124,.034,black);
+          barrel(-.18,-.247,.124,.034,metal,heavy?.06:.048);
+          barrel(-.244,-.34,.124,heavy?.061:.049,0x262b30);
+          barrel(.079,.172,.124,.049,metal);
+          barrel(.171,.181,.124,.051,black);
+          barrel(.181,.182,.124,.041,0x1e475b);
+          barrel(.182,.184,.124,.036,0x142331);
+          ring(g,0,.124,.184,.044,.002,edge);
+          for(let j=0;j<5;j++)ring(g,0,.124,.091+j*.009,.049,.0025,black);
+          for(const z of [.052,-.141]){
+            B(0,.083,z,.066,.049,.041,metal);
+            ring(g,0,.124,z,.036,.006,edge);
+            pin(-.032,.083,z,.009,edge);
+          }
+          tube(g,[0,.134,-.036],[0,.191,-.036],.03,metal,1,.03,24);
+          tube(g,[0,.174,-.036],[0,.186,-.036],.032,black,1,.032,24);
+          tube(g,[-.021,.124,-.036],[-.063,.124,-.036],.026,metal,1);
+          pin(-.061,.124,-.036,.022,black);
+          tube(g,[.024,.019,.082],[.091,-.019,.13],.009,edge,1);
+          ball(g,.092,-.02,.13,.021,.021,.021,black);
+          for(let j=0;j<3;j++)B(-.044,-.046,.134-j*.016,.003,.017,.008,black,1,.001);
+        }
+      }
+    }
+    batch(T,g);
+  }
+  for(const id of Object.keys(guns))if(id!=='k17')model(id);
+  const hands=group(blaster);
+  for(const s of [-1,1]){
+    const x=s*.03;
+    tube(hands,[s*.236,-.242,.326],[x,-.116,.121],.071,0x645e4b,0,.051,18);
+    tube(hands,[s*.09,-.142,.166],[x,-.106,.102],.058,rubber,0,.047);
+    ball(hands,x,-.095,.079,.045,.053,.067,0x333738);
+    for(let i=0;i<3;i++)ball(hands,x,-.079-i*.019,.035,.027,.016,.045,rubber);
+    tube(hands,[x,-.077,.104],[s*.036,-.039,.014],.019,0x262b2e,0,.015);
+    for(let i=0;i<3;i++)box(hands,s*.071,-.087-i*.009,.086,.004,.004,.041,0x92835d).rotation.y=-s*.27;
+  }
+  batch(T,hands);
   let aim=0;
-  function pose(dt,time,aiming,walking,kick,reload,sunlit,aspect){
+  function pose(dt,time,aiming,walking,kick,reload,sunlit,aspect,id='k17'){
+    const side=!!guns[id].side;
+    for(const k of Object.keys(rack))rack[k].visible=k===id;
+    arm.visible=!side;hands.visible=side;
+    flash.position.z=muzzles[id];
+    const sight=side?.061:id==='ak'?.084:id==='ump'?.101:.108;
     aim+=((aiming&&!reload?1:0)-aim)*(1-Math.exp(-dt*17));
     const wave=walking?Math.sin(time*12.7):0,bob=walking?Math.cos(time*6.35):0;
     const shift=Math.sin(pi*reload);
     const wide=Math.min(1,aspect/1.48),hip=1-aim;
-    blaster.position.set(hip*(.187*wide+bob*.007)+shift*.045,
-      -.108-hip*(.074+wave*.006+Math.sin(time*2.9)*.002)-shift*.087+kick*.011,
-      -.354+kick*.046+shift*.04);
+    blaster.position.set(hip*((side?.139:.187)*wide+bob*.007)+shift*.045,
+      -sight*aim-hip*((side?.122:guns[id].scope?.205:.182)+wave*.006+Math.sin(time*2.9)*.002)-shift*.087+kick*.011,
+      (side?-.454:guns[id].scope?-.418:-.354)+kick*.046+shift*.04);
     blaster.rotation.set(.049*hip+kick*.058+shift*.23,.176*wide*hip+shift*.39,-.042*hip-shift*.84+kick*.016);
     arm.position.set(.03*shift,-.088*shift,.159*shift);
     mag.position.y=-.083-.25*Math.pow(shift,4);
@@ -284,6 +441,6 @@ export function arsenal(T,scene){
     fist.position.set(.163,-.17+Math.sin(t*3)*.004+throwing*.12,-.38-throwing*.18);
     fist.rotation.set(throwing*.85,-.44,-.16);
   }
-  return {operator,pose,view,lens,blaster,equip,cans};
+  return {operator,pose,view,lens,blaster,equip,cans,rack};
 
 }

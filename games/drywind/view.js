@@ -1,7 +1,8 @@
+import {guns,money,killPay,winPay,lossPay} from './economy.js';
 import * as T from './three-r170.min.js';
 import {makeWorld,lighting,sites} from './world.js';
-import {arsenal} from './models.js';
-import {clamp,eye,geometry,inSmoke,dist,teams,names} from './match.js';
+import {arsenal} from './models.js?v=2';
+import {clamp,eye,geometry,inSmoke,dist,teams,names} from './match.js?v=2';
 const $=q=>document.querySelector(q);
 const colors=['#ffac42','#77d6ff'];
 export const calls=['Сокол','Кедр','Шторм','Север','Янтарь','Орион'];
@@ -51,8 +52,8 @@ export async function makeView(){
   const beadMatrix=new T.Matrix4();beads.frustumCulled=false;
   scene.add(path,tip,beads);
   const belt=$('#belt');
-  for(const [i,n] of ['Оружие','Взрыв','Дым','Свет','Ложная'].entries()){
-    const item=document.createElement('div');item.innerHTML='<b>'+(i+1)+'</b>'+n;belt.append(item);
+  for(const [i,n] of ['Осн.','Взрыв','Дым','Свет','Ложная','Пист.'].entries()){
+    const item=document.createElement('div');item.innerHTML='<b>'+(i===5?'Q':i+1)+'</b>'+n;belt.append(item);
   }
   const radar=$('#map').getContext('2d');radar.scale(2,2);
   function mini(s,p){
@@ -81,7 +82,7 @@ export async function makeView(){
     c.fillStyle='#fff';c.fill();c.restore();
     c.strokeStyle='#f4f3e5a1';c.lineWidth=1;c.beginPath();c.arc(96,96,94,0,Math.PI*2);c.stroke();
   }
-  let kick=0,toss=0,hurt=0,hit=0,walk=0,wasBlind=false,quality=1,frames=0,total=0;
+  let paid=0,kick=0,toss=0,hurt=0,hit=0,walk=0,wasBlind=false,quality=1,frames=0,total=0;
   let previousEye,watch=-1;
   function size(){
     const w=innerWidth,h=innerHeight;
@@ -104,14 +105,14 @@ export async function makeView(){
   function clear(){
     for(const {o} of fx)remove(o);fx.length=0;
     for(const o of objects.values())remove(o);objects.clear();
-    $('#feed').replaceChildren();kick=toss=hurt=hit=0;watch=-1;previousEye=null;
+    $('#feed').replaceChildren();paid=kick=toss=hurt=hit=0;watch=-1;previousEye=null;
     for(const b of bodies)b.model.visible=false;
     $('#flash').style.opacity=0;$('#veil').style.opacity=0;
   }
   function event(e,id,s){
     if(e.kind==='round'){clear();return;}
     if(e.kind==='shot'){
-      if(e.id===id)kick=1;
+      if(e.id===id)kick=guns[e.gun]?.recoil||1;
       const a=new T.Vector3(e.x,e.y,e.z),b=new T.Vector3().copy(e.to);
       const d=b.clone().sub(a).normalize();
       if(e.id!==id){
@@ -133,6 +134,7 @@ export async function makeView(){
     if(e.kind==='hurt'){if(e.id===id)hurt=.57;if(e.attacker===id&&id!==e.id)hit=.17;}
     if(e.kind==='throw'&&e.id===id)toss=1;
     if(e.kind==='kill'){
+      if(e.attacker===id&&id!==e.id)paid=2;
       const a=s.players[e.attacker],q=s.players[e.id];if(!a||!q)return;
       const feed=$('#feed'),row=document.createElement('div');
       row.textContent=name(a,id)+'  '+(e.weapon?'◆':e.head?'◎':'›')+'  '+name(q,id);
@@ -188,30 +190,34 @@ export async function makeView(){
     text($('#side'),s.practice?'Альмира':teams[me.team]+'  ·  '+(me.team?'Обороняй A и B':'Включи A или B'));
     $('#side').style.color=colors[me.team];
     text($('#health'),p.hp);
+    text($('#cash'),s.practice?'B · Арсенал':money(me.cash));
+    text($('#pay'),paid>0?'+'+money(killPay):'');
     const weapon=$('#weapon');
     const ammo=p.slot?names[p.slot]:p.ammo+' / ∞';
-    if(weapon.dataset.v!==ammo){
-      weapon.dataset.v=ammo;
+    if(weapon.dataset.v!==ammo+p.gun){
+      weapon.dataset.v=ammo+p.gun;
       const label=document.createElement('small');
-      label.textContent=p.slot?'Бросок':'Карабин';
+      label.textContent=p.slot?'Бросок':guns[p.gun].name;
       weapon.replaceChildren(label,ammo);
     }
     for(const [i,el] of [...belt.children].entries()){
-      el.classList.toggle('on',i===p.slot);el.classList.toggle('spent',!!i&&!p.stock[i]);
+      el.classList.toggle('on',i===(p.slot||(p.gun===p.sidearm?5:0)));
+      el.classList.toggle('spent',i===0?!p.primary:i<5&&!p.stock[i]);
     }
     let notice='',hint='';
     if(s.stage==='ready')notice=teams[me.team]+'  ·  Старт через '+left;
-    else if(s.stage==='end')notice=(s.winner===me.team?'Раунд выигран':'Раунд проигран')+'  ·  '+s.reason;
+    else if(s.stage==='end')notice=(s.winner===me.team?'Раунд выигран':'Раунд проигран')+'  ·  '+s.reason+'  ·  +'+money(s.winner===me.team?winPay:lossPay);
     else if(s.site>=0)notice='Маяк '+ 'AB'[s.site]+' активен  ·  '+(me.team?'Отключи его':'Защищай его');
     const zone=sites.findIndex(([x,z])=>Math.hypot(p.x-x,p.z-z)<3&&p.y<.3);
     if(!me.hp)hint=mine?'Ты выбыл до следующего раунда':'Наблюдение  ·  '+name(p,id);
+    else if(s.stage==='ready')hint='B  ·  Открыть закупку';
     else if(p.reload)hint='Перезарядка';
     else if(zone!==-1&&!s.practice&&((s.site<0&&!p.team)||(p.team&&s.site===zone)))hint=p.team?'Удерживай E, чтобы отключить маяк':'Удерживай E, чтобы включить маяк';
     else if(p.slot)hint='ЛКМ  ·  дальний бросок      ПКМ  ·  короткий';
-    else if(s.practice)hint='2–5  ·  выбери гранату';
+
     text($('#notice'),notice);text($('#hint'),hint);
     $('#bar').hidden=!p.progress&&!p.reload;
-    $('#bar div').style.width=100*clamp(p.progress||(1-p.reload/1.65),0,1)+'%';
+    $('#bar div').style.width=100*clamp(p.progress||(1-p.reload/guns[p.gun].reload),0,1)+'%';
     $('#focus').classList.toggle('aim',!!c.aim&&!p.slot&&!p.reload);
     $('#focus').classList.toggle('hit',hit>0);
     $('#blood').style.opacity=hurt;
@@ -247,7 +253,8 @@ export async function makeView(){
     watch=p.id;camera.position.copy(previousEye);
     camera.rotation.set(p.pitch+kick*.011,p.yaw,0,'YXZ');
     const aim=ctrl.aim&&!p.slot&&!p.reload;
-    camera.fov+=((aim?47:69)-camera.fov)*(1-Math.exp(-dt*15));
+    const scoped=!!(aim&&guns[p.gun].scope);$('#scope').hidden=!scoped;
+    camera.fov+=((aim?(guns[p.gun].scope||47):69)-camera.fov)*(1-Math.exp(-dt*15));
     camera.updateProjectionMatrix();sky.position.copy(camera.position);
     walk+=dt;
     for(const b of bodies){
@@ -257,7 +264,7 @@ export async function makeView(){
       const pos=b.model.position;
       if(!b.model.visible||dist(q,pos)>3)pos.copy(q);
       else pos.lerp(q,1-Math.exp(-dt*(remote?22:47)));
-      b.model.visible=true;b.model.rotation.y=Math.PI+q.yaw;
+      b.wield(q.gun);b.model.visible=true;b.model.rotation.y=Math.PI+q.yaw;
       b.model.scale.y=1-q.low*.307;
       b.phase+=q.moving?dt*12:0;
       b.left.rotation.x=q.moving?Math.sin(b.phase)*.49:.07;
@@ -285,12 +292,12 @@ export async function makeView(){
       tip.position.set(...points[points.length-1]);
     }
     const lit=!geo.cast(camera.position,sunDir,55).axis;
-    pose(dt,walk,aim,p.moving,kick,p.reload?1-p.reload/1.65:0,lit,camera.aspect);equip(p.slot,walk,toss);
+    pose(dt,walk,aim,p.moving,kick,p.reload?1-p.reload/guns[p.gun].reload:0,lit,camera.aspect,p.gun);equip(p.slot,walk,toss);
     ui(s,p,id,ctrl);
     r.clear();r.render(scene,camera);
-    if(p.hp){r.clearDepth();r.render(view,lens);}
+    if(p.hp&&!scoped){r.clearDepth();r.render(view,lens);}
     kick*=Math.exp(-dt*16);toss=Math.max(0,toss-dt*3.5);
-    hurt=Math.max(0,hurt-dt*1.6);hit=Math.max(0,hit-dt);
+    paid=Math.max(0,paid-dt);hurt=Math.max(0,hurt-dt*1.6);hit=Math.max(0,hit-dt);
     if(quality===1){
       frames++;total+=dt;
       if(frames>=60){if(total>2.05){quality=.76;size();}frames=total=0;}

@@ -1,3 +1,4 @@
+import {guns,buyTime,kit,buy,selectGun,killPay,winPay,lossPay} from './economy.js';
 import {sites} from './world.js';
 export const names=['Карабин','Осколочная','Дымовая','Световая','Ложная'];
 export const teams=['Атака','Защита'];
@@ -154,16 +155,22 @@ export function makeMatch(geo,human,practice,emit){
     state.players=Array.from({length:practice?1:6},(_,id)=>{
       const team=id%2;
       return {id,team,x:[0,-3.9,4.2][id>>1],z:team?-23:23,y:0,vy:0,low:0,yaw:team?Math.PI:0,pitch:0,
-        hp:100,ammo:30,slot:0,stock:[0,1,1,1,1],reload:0,progress:0,blind:0,moving:false,aim:false,
+        hp:100,...kit(prev[id],practice),slot:0,reload:0,progress:0,blind:0,moving:false,aim:false,
         kills:prev[id]?.kills||0,deaths:prev[id]?.deaths||0,cool:0,delay:.65,bot:!human(id)};
     });
     inputs.clear();plan=state.round%2;
-    Object.assign(state,{grenades:[],smokes:[],decoys:[],round:state.round+1,site:-1,stage:practice?'live':'ready',time:practice?0:3,winner:-1,reason:''});
+    Object.assign(state,{grenades:[],smokes:[],decoys:[],round:state.round+1,site:-1,stage:practice?'live':'ready',time:practice?0:buyTime,winner:-1,reason:''});
     beep=0;emit({kind:'round'});
+  }
+  function order(id,item,round){
+    if(!Number.isInteger(id)||!get(id)?.hp||!human(id)||round!==state.round)return false;
+    if(!practice&&state.stage!=='ready')return false;
+    return buy(get(id),item,practice);
   }
   function win(team,reason){
     if(practice||state.stage!=='live')return;
     state.stage='end';state.time=4;state.score[team]++;state.winner=team;state.reason=reason;
+    for(const p of state.players)p.cash+=p.team===team?winPay:lossPay;
     emit({kind:'win',team});
   }
   function harm(p,a,amount,weapon,head=false){
@@ -173,18 +180,20 @@ export function makeMatch(geo,human,practice,emit){
     if(!p.hp){
       if(practice){p.hp=100;return;}
       p.deaths++;p.moving=false;p.progress=0;
-      if(p!==a)a.kills++;
+      if(p!==a){a.kills++;a.cash+=killPay;}
       sound('kill',p,{attacker:a.id,weapon,head});
     }
   }
   function reload(p){
-    if(p.reload||p.ammo===30||p.slot)return;
-    p.reload=1.65;sound('reload',p);
+    if(p.reload||p.ammo===guns[p.gun].mag||p.slot)return;
+    p.reload=guns[p.gun].reload;sound('reload',p,{gun:p.gun});
   }
   function shoot(p,isBot){
     if(!p.ammo){reload(p);return;}
-    p.ammo--;p.cool=isBot?.23+Math.random()*.21:.105;
-    const spread=isBot?.019+Math.random()*.042:p.aim?.0016:p.moving?.014:.004;
+    const w=guns[p.gun];
+    p.ammo--;p.cool=isBot?Math.max(w.interval,.23+Math.random()*.21):w.interval;
+    const spread=isBot?.019+Math.random()*.042:w.scope?
+      (p.aim?(p.moving?.009:0):.044):(p.aim?.0016:p.moving?.014:.004)*w.recoil;
     const r=()=>spread*(Math.random()*2-1);
     const dir=direction(p.yaw+r(),p.pitch+r()),src=eye(p);
     const h=geo.cast(src,dir,88);
@@ -201,8 +210,11 @@ export function makeMatch(geo,human,practice,emit){
         if(t<h.t){target=q;head=dy===0;h.t=t;h.pos=add(src,dir,t);}
       }
     }
-    sound('shot',src,{id:p.id,to:h.pos,axis:target?'':h.axis,sign:h.sign});
-    if(target)harm(target,p,isBot?(head?27:13):(head?100:27),0,head);
+    sound('shot',src,{id:p.id,gun:p.gun,to:h.pos,axis:target?'':h.axis,sign:h.sign});
+    if(target){
+      const damage=head?w.head:w.damage;
+      harm(target,p,isBot?Math.round(damage*(head?.3:.5)):damage,0,head);
+    }
     if(!p.ammo)reload(p);
   }
   function detonate(g){
@@ -258,7 +270,7 @@ export function makeMatch(geo,human,practice,emit){
         p.goal=geo.waypoint(p,lure||site);p.think=state.clock+.28;
       }
       c.yaw=Math.atan2(p.x-p.goal.x,p.z-p.goal.z);c.pitch=0;c.mz=.76;
-      c.reload=p.ammo<13;
+      c.reload=p.ammo<guns[p.gun].mag*.43;
     }
     return c;
   }
@@ -273,7 +285,13 @@ export function makeMatch(geo,human,practice,emit){
       }
       return;
     }
-    if(state.stage==='ready'&&state.time<=0){state.time=100;state.stage='live';emit({kind:'go'});}
+    if(state.stage==='ready'&&state.time<=1e-8){
+      for(const p of state.players)if(!human(p.id)&&!p.primary){
+        const id=['ak','ump','ssg','k17','ak','ump'][(p.id+state.round)%6];
+        if(!buy(p,id,false))buy(p,'ump',false);
+      }
+      state.time=100;state.stage='live';emit({kind:'go'});
+    }
     for(const p of state.players){
       p.bot=!human(p.id);
       if(!p.hp)continue;
@@ -281,12 +299,15 @@ export function makeMatch(geo,human,practice,emit){
       if(!c)continue;
       p.yaw=c.yaw;p.pitch=c.pitch;
       p.cool=Math.max(0,p.cool-dt);p.blind=Math.max(0,p.blind-dt);
-      if(p.reload>0&&(p.reload=Math.max(0,p.reload-dt))===0){p.ammo=30;sound('loaded',p);}
-      if(c.pick!=null&&(c.pick===0||p.stock[c.pick])&&p.slot!==c.pick){
+      if(p.reload>0&&(p.reload=Math.max(0,p.reload-dt))===0){p.ammo=guns[p.gun].mag;sound('loaded',p);}
+      if(c.pick===0||c.pick===5){
+        const id=c.pick===5?p.sidearm:p.primary||p.sidearm;
+        if(p.slot||id!==p.gun){selectGun(p,id);sound('equip',p,{gun:id});}
+      }else if(c.pick!=null&&p.stock[c.pick]&&p.slot!==c.pick){
         p.slot=c.pick;p.reload=0;sound('equip',p,{slot:p.slot});
       }
       c.pick=null;
-      if(state.stage!=='live'){c.tap=0;c.jump=false;continue;}
+      if(state.stage!=='live'){c.tap=0;c.jump=false;c.reload=false;continue;}
       const aiming=!!c.aim&&!p.slot&&!p.reload;
       if(!p.bot&&p.aim!==aiming)sound(aiming?'aim':'lower',p);
       if(!p.bot&&!!p.crouching!==!!c.low)sound(c.low?'crouch':'rise',p);
@@ -312,7 +333,7 @@ export function makeMatch(geo,human,practice,emit){
           sound('throw',p,{slot:p.slot});
           if(!practice)p.stock[p.slot]=0;
           p.slot=0;p.cool=.48;
-        }else if(!p.slot&&(c.fire||c.tap===1))shoot(p,p.bot);
+        }else if(!p.slot&&(c.tap===1||c.fire&&(p.bot||guns[p.gun].auto)))shoot(p,p.bot);
       }
       c.tap=0;
     }
@@ -338,5 +359,5 @@ export function makeMatch(geo,human,practice,emit){
     else if(state.time<=0)state.site>=0?win(0,'Сигнал передан'):win(1,'Время вышло');
   }
   round();
-  return {state,tick,inputs};
+  return {state,tick,inputs,order};
 }

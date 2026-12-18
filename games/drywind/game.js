@@ -1,13 +1,41 @@
-import {makeView,name,calls} from './view.js';
-import {empty,clamp,teams,makeMatch} from './match.js';
-import {room,pair,unpackInput,codeOf,pack} from './room.js';
-import {sounds} from './sound.js';
+import {guns,quote} from './economy.js';
+import {makeShop} from './shop.js';
+import {makeView,name,calls} from './view.js?v=2';
+import {empty,clamp,teams,makeMatch} from './match.js?v=2';
+import {room,pair,unpackInput,codeOf,pack} from './room.js?v=2';
+import {sounds} from './sound.js?v=2';
 const $=q=>document.querySelector(q);
 const menu=$('#menu'),hud=$('#hud'),status=$('#status'),guide=$('#guide');
 const audio=sounds();
 let view,link=null,me=0,ids=[0],game=null,state=null,mode='solo',active=false;
 let lockedAt=0,control=empty(),lastRound=0,lastSent=0,blind=false,finished=false;
 const keys=new Set();
+let shopping=false;
+const shop=makeShop(order,closeShop);
+function order(item){
+  if(!shopping||!state)return;
+  if(!quote(state.players[me],item,state.practice)?.allowed)return;
+  if(game){
+    if(game.order(me,item,state.round)){
+      audio.play('buy');shop.paint(state,me);broadcast();
+    }
+  }else if(link)link.send({k:'buy',item,round:state.round});
+}
+function openShop(){
+  if(!state||finished||!state.practice&&state.stage!=='ready')return;
+  active=true;shopping=true;resetKeys();audio.muffle(false);blind=false;
+  menu.hidden=true;hud.hidden=true;shop.show(state,me);
+  if(document.pointerLockElement)document.exitPointerLock();
+}
+function dismissShop(){
+  shopping=false;shop.hide();
+}
+function closeShop(){
+  if(!shopping)return;
+  dismissShop();active=false;resetKeys();
+  enter();
+}
+
 let muted=false,lastGain=58;
 function setVolume(value){
   const n=Number(value);
@@ -23,6 +51,7 @@ document.addEventListener('pointerdown',e=>{
 });
 $('#help').onclick=()=>guide.showModal();
 function panel(which,msg=''){
+  dismissShop();
   for(const node of document.querySelectorAll('article>section'))node.hidden=node.id!==which;
   menu.hidden=false;hud.hidden=true;status.textContent=msg;
   $('footer').hidden=which!=='main';
@@ -58,18 +87,18 @@ function enter(){
   audio.start();
   try{
     const pending=view.canvas.requestPointerLock();
-    pending?.catch(()=>{if(!active)pause('Разреши управление мышью и нажми «Продолжить».');});
+    pending?.catch(()=>{if(!active&&!shopping)pause('Нажми «Продолжить», чтобы войти в бой.');});
   }catch{pause('Для игры нужен браузер с поддержкой захвата мыши.');}
 }
 document.addEventListener('pointerlockchange',()=>{
-  if(!state||finished)return;
+  if(!state||finished||shopping)return;
   if(document.pointerLockElement===view.canvas){
     resetKeys();active=true;lockedAt=performance.now();menu.hidden=true;hud.hidden=false;
   }else pause();
 });
 document.addEventListener('pointerlockerror',()=>{if(!active&&state)pause('Нажми «Продолжить», чтобы захватить мышь.');});
 window.addEventListener('blur',()=>{resetKeys();if(active)document.exitPointerLock();});
-$('#resume').onclick=enter;
+$('#resume').onclick=()=>state?.stage==='ready'?openShop():enter;
 function finish(){
   if(finished||!state)return;
   finished=true;active=false;resetKeys();audio.muffle(false);
@@ -119,6 +148,7 @@ function event(e){
   if(e.kind==='shot'&&e.axis)audio.play('impact',e.to,listener,.73);
   if(e.kind==='win')audio.play(e.team===me%2?'win':'loss');
   else audio.play(e.kind,e,listener);
+  if(e.kind==='kill'&&e.attacker===me&&!self)audio.play('reward');
   view.event(e,me,state);
 }
 function resetLook(){
@@ -129,8 +159,11 @@ function updateGuest(d){
   const first=!state||finished&&d.stage!=='done';
   state=d;
   if(first){
-    finished=false;resetLook();pause();$('#pauseTitle').textContent='Матч начался';$('#resume').textContent='В бой';
-  }else if(lastRound!==state.round)resetLook();
+    finished=false;resetLook();
+    if(state.stage==='ready')openShop();
+    else{pause();$('#pauseTitle').textContent='Матч начался';$('#resume').textContent='В бой';}
+  }else if(lastRound!==state.round){resetLook();if(active)openShop();}
+  if(shopping&&state.stage!=='ready')closeShop();
   if(d.stage==='done')finish();
 }
 function validState(s){
@@ -144,16 +177,23 @@ function validState(s){
     if(!Array.isArray(list)||list.length>32||!list.every(located))return false;
   }
   return s.players.every((p,i)=>located(p)&&p.id===i&&p.team===i%2&&Array.isArray(p.stock)
-    &&[0,1,2,3,4].includes(p.slot)
+    &&[0,1,2,3,4].includes(p.slot)&&Object.hasOwn(guns,p.gun)&&Object.hasOwn(guns,p.sidearm)
+    &&(p.primary===null||Object.hasOwn(guns,p.primary))&&p.base&&Array.isArray(p.base.stock)&&finite(p.cash)
     &&[p.hp,p.low,p.vy,p.yaw,p.pitch,p.blind,p.ammo,p.kills,p.deaths,p.reload,p.progress].every(finite));
 }
 function receive(d,id){
   if(!link)return;
   if(link.host){
-    if(d.k!=='input'||!game||!ids.includes(id)||id===0)return;
+    if(!game||!ids.includes(id)||id===0)return;
+    if(d.k==='buy'){
+      if(game.order(id,d.item,d.round))broadcast();
+      return;
+    }
+    if(d.k!=='input')return;
     const c=unpackInput(d,game.inputs.get(id));
     game.inputs.set(id,c);
   }else if(d.k==='state'&&validState(d.s)){
+    if(shopping&&state?.round===d.s.round&&state.players[me].cash!==d.s.players[me].cash)audio.play('buy');
     updateGuest(d.s);
   }else if(d.k==='event'&&d.e&&state){
     const e=d.e;
@@ -211,7 +251,7 @@ function begin(type){
   game=makeMatch(view.geo,i=>ids.includes(i),type==='practice',e=>{
     event(e);if(link&&ids.length>1)link.send({k:'event',e});
   });
-  state=game.state;resetLook();broadcast();enter();
+  state=game.state;resetLook();broadcast();if(state.practice)enter();else openShop();
 }
 $('#start').onclick=()=>begin('online');
 $('#solo').onclick=()=>begin('solo');
@@ -226,25 +266,35 @@ function updateControls(){
 }
 document.addEventListener('keydown',e=>{
   if(!active)return;
+  if(shopping){
+    if(e.ctrlKey||e.altKey||e.metaKey||e.code==='Tab')return;
+    if(e.code==='Escape'){pause();return;}
+    if(e.code==='Enter'&&e.target.closest('#shopGrid button'))return;
+    e.preventDefault();if(!e.repeat)shop.press(e.code);
+    return;
+  }
+  if(e.code==='KeyB'&&!e.repeat){openShop();return;}
   if(['Tab','Space','ShiftLeft','ShiftRight'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
   keys.add(e.code);updateControls();
   if(e.code==='Space')control.jump=true;
   if(e.code==='Tab')$('#table').hidden=false;
   if(e.code==='KeyR')control.reload=true;
+  if(e.code==='KeyQ'||e.code==='Digit6'){control.pick=5;control.fire=control.aim=false;}
   if(/^Digit[1-5]$/.test(e.code)){control.pick=Number(e.code[5])-1;control.fire=control.aim=false;}
 });
 document.addEventListener('keyup',e=>{
   keys.delete(e.code);updateControls();if(e.code==='Tab')$('#table').hidden=true;
 });
 document.addEventListener('mousemove',e=>{
-  if(!active||performance.now()-lockedAt<150||Math.hypot(e.movementX,e.movementY)>380)return;
-  const m=control.aim?.0012:.00212;
+  if(!active||shopping||performance.now()-lockedAt<150||Math.hypot(e.movementX,e.movementY)>380)return;
+  const zoom=guns[state.players[me].gun].scope;
+  const m=control.aim?(zoom?.0012*zoom/47:.0012):.00212;
   control.yaw-=e.movementX*m;control.pitch=clamp(control.pitch-e.movementY*m,-1.47,1.47);
 });
 document.addEventListener('mousedown',e=>{
-  if(!active||!state||!state.players[me].hp)return;
-  const slot=control.pick??state.players[me].slot;
+  if(!active||shopping||!state||!state.players[me].hp)return;
+  const slot=control.pick===5?0:control.pick??state.players[me].slot;
   if(e.button===0){control.tap=1;control.fire=!slot;}
   if(e.button===2){if(slot)control.tap=2;else control.aim=true;}
 });
@@ -253,12 +303,13 @@ document.addEventListener('contextmenu',e=>{if(active)e.preventDefault();});
 let lastTick=performance.now(),carry=0,lastNet=0;
 function pump(){
   const now=performance.now(),dt=Math.min(.18,(now-lastTick)*.001);lastTick=now;
-  if(!state||finished||(!active&&!link)){carry=0;return;}
+  if(!state||finished||(!active&&!link)||(shopping&&state.practice)){carry=0;return;}
   if(game){
     carry+=dt;
     while(carry>=1/60){
       game.inputs.set(0,control);game.tick(1/60);carry-=1/60;
-      if(state.round!==lastRound)resetLook();
+      if(state.round!==lastRound){resetLook();if(active)openShop();}
+      if(shopping&&state.stage!=='ready')closeShop();
       if(state.stage==='done'){broadcast();finish();break;}
     }
     if(!finished&&now-lastNet>=47){broadcast();lastNet=now;}
@@ -272,6 +323,7 @@ let previous=performance.now();
 function frame(now){
   const dt=Math.max(.001,Math.min(.075,(now-previous)/1000));previous=now;
   if(active&&state&&!finished){
+    if(shopping){shop.paint(state,me);requestAnimationFrame(frame);return;}
     const dark=state.players[me].blind>0;
     if(dark!==blind){audio.muffle(dark);blind=dark;}
     view.draw(state,me,control,dt,!game);

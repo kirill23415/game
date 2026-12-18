@@ -5,13 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Сухой ветер — Игры Кирилла</title>
 <link rel="preload" href="cover.webp" as="image">
-<link rel="stylesheet" href="style.css">
+<link rel="preload" href="armory.webp" as="image">
+<link rel="stylesheet" href="style.css?v=2">
 <script src="peer.js" defer></script>
 </head>
 <body>
 <main id="game">
 <div id="screen"></div>
 <div id="hud" hidden>
+  <div id="scope" hidden><div></div></div>
+  <div id="cash"></div><div id="pay"></div>
   <div id="blood"></div>
   <div id="score"><strong id="gold">0</strong><section><b id="timer"></b><small id="alive"></small></section><strong id="blue">0</strong></div>
   <canvas id="map" width="384" height="384"></canvas>
@@ -27,6 +30,19 @@
   <div id="flash"></div>
   <div id="table" hidden></div>
 </div>
+<aside id="shop" hidden aria-label="Закупка">
+  <div class="store">
+    <div class="buyHeader">
+      <h2 id="buyTitle">Закупка</h2><span id="buyRound"></span>
+      <span id="count"></span><strong id="wallet"></strong>
+    </div>
+    <div class="track"><div id="timebar"></div></div>
+    <div id="shopGrid"></div>
+    <div class="buyFooter"><div><b id="shopRules">Один пистолет, одно основное оружие и гранаты</b><span id="shopTip"></span></div>
+      <button id="ready" class="primary">Готово <kbd>B</kbd></button>
+    </div>
+  </div>
+</aside>
 <div id="menu">
   <header><a href="../../index.html" id="back">‹　Игры Кирилла</a>
     <div class="tools"><button id="help">Управление</button>
@@ -39,7 +55,7 @@
       <div class="actions">
         <button id="online" class="primary" disabled>Загрузка…</button>
         <button id="solo" disabled>Матч с ботами</button>
-        <button id="range" disabled>Тренировка гранат</button>
+        <button id="range" disabled>Тренировка оружия и гранат</button>
       </div>
     </section>
     <section id="network" hidden>
@@ -92,15 +108,17 @@
     <dt>Движение · тихий шаг</dt><dd>W A S D · Shift</dd>
     <dt>Прыжок · присесть</dt><dd>Пробел · C</dd>
     <dt>Стрельба · прицел</dt><dd>ЛКМ · ПКМ</dd>
-    <dt>Карабин · перезарядка</dt><dd>1 · R</dd>
+    <dt>Закупка · перезарядка</dt><dd>B · R</dd>
+    <dt>Основное · пистолет</dt><dd>1 · Q</dd>
     <dt>Осколочная · дымовая</dt><dd>2 · 3</dd>
     <dt>Световая · ложная</dt><dd>4 · 5</dd>
     <dt>Бросок · короткий бросок</dt><dd>ЛКМ · ПКМ</dd>
     <dt>Маяк · таблица · меню</dt><dd>E · Tab · Esc</dd>
   </dl>
+  <p>На закупку даётся 10 секунд. В начале матча у тебя $5 000. За устранение +$300, за победу в раунде +$2 000, за поражение +$1 400. После гибели остаются деньги и бесплатный USP. На тренировке арсенал открыт по B весь матч.</p>
   <p>Выбери гранату, чтобы увидеть траекторию. Удерживай Shift для показа короткого броска. Световая ослепляет на 5 секунд, даже союзников и тебя.</p>
 </dialog>
 </main>
-<script type="module" src="game.js"></script>
+<script type="module" src="game.js?v=2"></script>
 </body>
 </html>
