@@ -4,7 +4,7 @@ import {makeWorld,lighting} from './world.js';
 import {maps,locationName} from './maps.js';
 import {makeRadar} from './radar.js';
 import {arsenal} from './models.js?v=2';
-import {clamp,eye,geometry,inSmoke,dist,teams,names,interaction} from './match.js?v=2';
+import {clamp,eye,geometry,inSmoke,dist,teams,names,interaction,grenade,activeKey,KNIFE,BOMB,plantTime,defuseTime} from './match.js?v=2';
 const $=q=>document.querySelector(q);
 const colors=['#ffac42','#77d6ff'];
 export const calls=['Сокол','Кедр','Шторм','Север','Янтарь','Орион'];
@@ -45,22 +45,15 @@ export async function makeView(){
     mini=makeRadar($('#map'),plan,obstacles,geo);
     clear();
   }
-  const {view,lens,pose,operator,equip,cans}=arsenal(T,scene);
+  const {view,lens,pose,operator,equip,cans,device}=arsenal(T,scene);
   const bodies=Array.from({length:6},(_,i)=>operator(i));
   for(const b of bodies){b.model.visible=false;b.bar.visible=false;}
   const vapor=spriteMap(true),flame=spriteMap(false);
   const fx=[],objects=new Map(),hud=$('#hud');
-  const marker=new T.Group();
-  function part(x,y,z,w,h,d,color,lit=false){
-    const material=lit?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.65});
-    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),material);
-    mesh.castShadow=true;mesh.position.set(x,y,z);marker.add(mesh);return mesh;
-  }
-  part(0,.09,0,.54,.18,.38,0x283335);
-  part(0,.208,0,.35,.066,.32,0x11232a);
-  for(const dx of [-.205,.205])part(dx,.104,0,.052,.203,.39,0xad8142);
-  for(let i=0;i<4;i++)for(let j=0;j<3;j++)part(-.106+i*.058,.25,.012+j*.048,.045,.02,.034,0xbcc9c0);
-  const signal=part(0,.25,-.086,.263,.024,.077,0xff3914,true);
+  const marker=device.clone();
+  marker.rotation.x=-Math.PI*.5;marker.scale.setScalar(1.46);
+  const signal=new T.Mesh(new T.BoxGeometry(.028,.014,.008),new T.MeshBasicMaterial({color:0xff4218}));
+  signal.position.set(.136,.054,.068);marker.add(signal);
   scene.add(marker);marker.visible=false;
   const path=new T.Line(new T.BufferGeometry(),new T.LineDashedMaterial({color:0xffde82,dashSize:.28,gapSize:.105,transparent:true,opacity:.93}));
   const tip=new T.Mesh(new T.SphereGeometry(.119,12,8),new T.MeshBasicMaterial({color:0xff9d20}));
@@ -70,9 +63,11 @@ export async function makeView(){
   const beadMatrix=new T.Matrix4();beads.frustumCulled=false;
   scene.add(path,tip,beads);
   const belt=$('#belt');
-  for(const [i,n] of ['Осн.','Взрыв','Дым','Свет','Ложная','Пист.'].entries()){
-    const item=document.createElement('div');item.innerHTML='<b>'+(i===5?'Q':i+1)+'</b>'+n;belt.append(item);
+  for(const [i,n] of ['Основное','Пистолет','Нож','Гранаты','Бомба'].entries()){
+    const item=document.createElement('div');item.innerHTML='<b>'+(i+1)+'</b>'+n;belt.append(item);
   }
+  let payout=killPay,swing=0,warning='',warnUntil=0;
+  function warn(message){warning=message;warnUntil=message?performance.now()+1250:0;}
   let paid=0,kick=0,toss=0,hurt=0,hit=0,walk=0,wasBlind=false,quality=1,frames=0,total=0;
   let previousEye,watch=-1;
   function size(){
@@ -97,7 +92,7 @@ export async function makeView(){
     for(const {o} of fx)remove(o);fx.length=0;
     for(const o of objects.values())remove(o);objects.clear();
     marker.visible=false;$('#map').classList.remove('large');
-    $('#feed').replaceChildren();paid=kick=toss=hurt=hit=0;watch=-1;previousEye=null;
+    $('#feed').replaceChildren();paid=kick=toss=hurt=hit=swing=warnUntil=0;watch=-1;previousEye=null;
     for(const b of bodies)b.model.visible=false;
     $('#flash').style.opacity=0;$('#veil').style.opacity=0;
   }
@@ -125,12 +120,13 @@ export async function makeView(){
       }
     }
     if(e.kind==='hurt'){if(e.id===id)hurt=.57;if(e.attacker===id&&id!==e.id)hit=.17;}
+    if(e.kind==='slash'){if(e.id===id)swing=1;if(bodies[e.id])bodies[e.id].swing=1;}
     if(e.kind==='throw'){if(e.id===id)toss=1;if(bodies[e.id])bodies[e.id].toss=1;}
     if(e.kind==='kill'){
-      if(e.attacker===id&&id!==e.id)paid=2;
+      if(e.attacker===id&&id!==e.id){paid=2;payout=e.reward||killPay;}
       const a=s.players[e.attacker],q=s.players[e.id];if(!a||!q)return;
       const feed=$('#feed'),row=document.createElement('div');
-      row.textContent=name(a,id)+'  '+(e.weapon?'◆':e.head?'◎':'›')+'  '+name(q,id);
+      row.textContent=name(a,id)+'  '+(e.weapon===KNIFE?'Нож':e.weapon?'◆':e.head?'◎':'›')+'  '+name(q,id);
       row.style.borderRight='3px solid '+colors[a.team];feed.prepend(row);
       if(feed.children.length>5)feed.lastChild.remove();setTimeout(()=>row.remove(),3600);
     }
@@ -181,7 +177,7 @@ export async function makeView(){
     for(const [key,o] of objects)if(!active.has(key)){remove(o);objects.delete(key);}
     marker.visible=!!s.bomb&&s.stage==='live';
     if(marker.visible){
-      marker.position.copy(s.bomb);
+      marker.position.copy(s.bomb);marker.position.y+=.088;
       signal.material.color.set(s.site<0?0xffcf39:Math.sin(s.clock*(s.time<8?24:11))>0?0xff3211:0x461408);
     }
     for(let i=fx.length-1;i>=0;i--){
@@ -205,18 +201,20 @@ export async function makeView(){
     $('#side').style.color=colors[me.team];
     text($('#health'),p.hp);
     text($('#cash'),s.practice?'B · Арсенал':money(me.cash));
-    text($('#pay'),paid>0?'+'+money(killPay):'');
+    text($('#pay'),paid>0?'+'+money(payout):'');
     const weapon=$('#weapon');
     const ammo=p.slot?names[p.slot]:p.ammo+' / ∞';
     if(weapon.dataset.v!==ammo+p.gun){
       weapon.dataset.v=ammo+p.gun;
       const label=document.createElement('small');
-      label.textContent=p.slot?'Бросок':guns[p.gun].name;
+      label.textContent=p.slot===KNIFE?'Бег +25%':p.slot===BOMB?'Плент A или B':p.slot?'Бросок':guns[p.gun].name;
       weapon.replaceChildren(label,ammo);
     }
+    const chosen=activeKey(p),count=p.stock.slice(1).reduce((sum,n)=>sum+n,0);
     for(const [i,el] of [...belt.children].entries()){
-      el.classList.toggle('on',i===(p.slot||(p.gun===p.sidearm?5:0)));
-      el.classList.toggle('spent',i===0?!p.primary:i<5&&!p.stock[i]);
+      el.classList.toggle('on',i+1===chosen);
+      el.classList.toggle('spent',i===0?!p.primary:i===3?!count:i===4?s.carrier!==p.id:false);
+      if(i===3)text(el.lastChild,'Гранаты · '+count);
     }
     let notice='',hint='';
     if(s.stage==='ready')notice=teams[me.team]+'  ·  Старт через '+left;
@@ -224,13 +222,18 @@ export async function makeView(){
     const action=interaction(geo,s,p);
     if(!me.hp)hint=mine?'Ты выбыл до следующего раунда':'Наблюдение  ·  '+name(p,id);
     else if(s.stage==='ready')hint='B  ·  Открыть закупку';
+    else if(s.stage==='end')hint='';
+    else if(p.progress)hint=(p.slot===BOMB?'Установка':'Обезвреживание')+'  ·  '+((1-p.progress)*(p.slot===BOMB?plantTime:defuseTime)).toFixed(1)+' с';
+    else if(performance.now()<warnUntil)hint=warning;
     else if(p.reload)hint='Перезарядка';
-    else if(action==='plant')hint=p.progress?'Установка бомбы':'Удерживай E, чтобы установить бомбу';
-    else if(action==='defuse')hint=p.progress?'Обезвреживание':'Удерживай E, чтобы обезвредить бомбу';
+    else if(action==='plant')hint=p.slot===BOMB?'Удерживай ЛКМ 5 секунд':'5  ·  Достать бомбу';
+    else if(action==='defuse')hint='Удерживай E, чтобы обезвредить бомбу';
     else if(s.site>=0&&(p.team||s.practice))hint='До бомбы  ·  '+Math.ceil(dist(p,s.bomb))+' м';
     else if(s.site<0&&s.bomb&&!p.team)hint='До бомбы  ·  '+Math.ceil(dist(p,s.bomb))+' м';
-    else if(p.slot)hint='ЛКМ  ·  дальний бросок      ПКМ  ·  короткий';
+    else if(p.slot===BOMB)hint='Зайди в круг A или B';
+    else if(grenade(p.slot))hint='ЛКМ  ·  дальний бросок      ПКМ  ·  короткий';
 
+    hud.classList.toggle('carrying',p.slot===BOMB);
     text($('#notice'),notice);text($('#hint'),hint);
     $('#bar').hidden=!p.progress&&!p.reload;
     $('#bar div').style.width=100*clamp(p.progress||(1-p.reload/guns[p.gun].reload),0,1)+'%';
@@ -287,7 +290,7 @@ export async function makeView(){
       b.health.scale.x=q.hp/100;b.health.material.color.set(colors[q.team]);
     }
     dynamic(s,dt);
-    const canAim=p.slot&&me.hp;
+    const canAim=grenade(p.slot)&&me.hp;
     path.visible=tip.visible=beads.visible=!!canAim;
     if(canAim){
       const points=geo.arc(p,p.slot,ctrl.walk);
@@ -305,7 +308,8 @@ export async function makeView(){
       tip.position.set(...points[points.length-1]);
     }
     const lit=!geo.cast(camera.position,sunDir,55).axis;
-    pose(dt,walk,aim,p.moving,kick,p.reload?1-p.reload/guns[p.gun].reload:0,lit,camera.aspect,p.gun,p.team);equip(p.slot,walk,toss);
+    pose(dt,walk,aim,p.moving,kick,p.reload?1-p.reload/guns[p.gun].reload:0,lit,camera.aspect,p.gun,p.team);equip(p,walk,toss,swing,s.site>=0?s.time:null);
+    swing=Math.max(0,swing-dt*2.8);
     ui(s,p,id,ctrl);
     r.clear();r.render(scene,camera);
     if(p.hp&&!scoped){r.clearDepth();r.render(view,lens);}
@@ -357,5 +361,5 @@ export async function makeView(){
     });
     r.clear();r.render(stage,lens);
   }
-  return {draw,clear,event,get geo(){return geo;},selectMap,canvas,bounds,showFighters};
+  return {draw,clear,event,get geo(){return geo;},selectMap,canvas,bounds,showFighters,warn};
 }

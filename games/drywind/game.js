@@ -2,7 +2,7 @@ import {maps,byId} from './maps.js';
 import {guns,quote} from './economy.js';
 import {makeShop} from './shop.js';
 import {makeView,name,calls} from './view.js?v=2';
-import {empty,clamp,teams,makeMatch} from './match.js?v=2';
+import {empty,clamp,teams,makeMatch,KNIFE,BOMB,grenade} from './match.js?v=2';
 import {room,pair,unpackInput,codeOf,pack} from './room.js?v=2';
 import {sounds} from './sound.js?v=2';
 const $=q=>document.querySelector(q);
@@ -197,7 +197,7 @@ function validState(s){
     if(!Array.isArray(list)||list.length>32||!list.every(located))return false;
   }
   return s.players.every((p,i)=>located(p)&&p.id===i&&p.team===i%2&&Array.isArray(p.stock)
-    &&[0,1,2,3,4].includes(p.slot)&&Object.hasOwn(guns,p.gun)&&Object.hasOwn(guns,p.sidearm)
+    &&[0,1,2,3,4,KNIFE,BOMB].includes(p.slot)&&Object.hasOwn(guns,p.gun)&&Object.hasOwn(guns,p.sidearm)
     &&(p.primary===null||Object.hasOwn(guns,p.primary))&&p.base&&Array.isArray(p.base.stock)&&finite(p.cash)
     &&[p.hp,p.low,p.vy,p.yaw,p.pitch,p.blind,p.ammo,p.kills,p.deaths,p.reload,p.progress].every(finite));
 }
@@ -305,8 +305,16 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Tab')$('#table').hidden=false;
   if(e.code==='KeyM')$('#map').classList.toggle('large');
   if(e.code==='KeyR')control.reload=true;
-  if(e.code==='KeyQ'||e.code==='Digit6'){control.pick=5;control.fire=control.aim=false;}
-  if(/^Digit[1-5]$/.test(e.code)){control.pick=Number(e.code[5])-1;control.fire=control.aim=false;}
+  const key=e.code==='KeyQ'?2:/^(Digit|Numpad)[1-5]$/.test(e.code)?Number(e.code.at(-1)):0;
+  if(key){
+    const p=state.players[me];
+    if(key===1&&!p.primary)return view.warn('Нет основного оружия');
+    if(key===4&&!p.stock.some(Boolean))return view.warn('Нет гранат');
+    if(key===5&&state.carrier!==me)return view.warn(state.site>=0?'Бомба уже установлена':'У тебя нет бомбы');
+    view.warn('');
+    control.cycles=key===4&&control.pick===4?(control.cycles||1)+1:1;
+    control.pick=key;control.fire=control.aim=false;control.tap=0;
+  }
 });
 document.addEventListener('keyup',e=>{
   keys.delete(e.code);updateControls();if(e.code==='Tab')$('#table').hidden=true;
@@ -314,14 +322,16 @@ document.addEventListener('keyup',e=>{
 document.addEventListener('mousemove',e=>{
   if(!active||shopping||performance.now()-lockedAt<150||Math.hypot(e.movementX,e.movementY)>380)return;
   const zoom=guns[state.players[me].gun].scope;
-  const m=control.aim?(zoom?.0012*zoom/47:.0012):.00212;
+  const m=control.aim&&!state.players[me].slot?(zoom?.0012*zoom/47:.0012):.00212;
   control.yaw-=e.movementX*m;control.pitch=clamp(control.pitch-e.movementY*m,-1.47,1.47);
 });
 document.addEventListener('mousedown',e=>{
   if(!active||shopping||!state||!state.players[me].hp)return;
-  const slot=control.pick===5?0:control.pick??state.players[me].slot;
-  if(e.button===0){control.tap=1;control.fire=!slot;}
-  if(e.button===2){if(slot)control.tap=2;else control.aim=true;}
+  if(e.button===0){control.tap=1;control.fire=true;}
+  if(e.button===2){
+    const isThrow=control.pick?control.pick===4:grenade(state.players[me].slot);
+    if(isThrow)control.tap=2;else control.aim=true;
+  }
 });
 document.addEventListener('mouseup',e=>{if(e.button===0)control.fire=false;if(e.button===2)control.aim=false;});
 document.addEventListener('contextmenu',e=>{if(active)e.preventDefault();});
@@ -340,7 +350,7 @@ function pump(){
     if(!finished&&now-lastNet>=47){broadcast();lastNet=now;}
   }else if(link&&(now-lastSent>=31||control.tap||control.pick!=null||control.jump||control.reload)){
     link.send({...control,k:'input'});lastSent=now;
-    control.tap=0;control.jump=control.reload=false;control.pick=null;
+    control.tap=0;control.jump=control.reload=false;control.pick=null;control.cycles=0;
   }
 }
 setInterval(pump,12);

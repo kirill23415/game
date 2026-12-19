@@ -213,3 +213,10 @@ dd{text-align:right;color:var(--accent);margin-left:9px;font-weight:bold}
   .botMatch select{font-size:13px}
   #objective,#side{font-size:11px}
 }
+
+#hud.carrying #hint{top:34%}
+#hud.carrying #bar{top:39.5%;width:214px;height:6px}
+#hud.carrying #bar div{background:#76ecbd}
+#hud.carrying #focus{display:none}
+#belt div.on{background:#0a1b27f0}
+@media(max-width:1070px){#belt div{font-size:0;padding:4px 10px}#belt b{font-size:14px;margin:0}}

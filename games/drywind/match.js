@@ -1,9 +1,33 @@
 import {guns,buyTime,kit,buy,selectGun,killPay,winPay,lossPay} from './economy.js';
 import {maps,pointsOf,siteAt} from './maps.js';
 import {navigation} from './navigation.js';
-export const names=['Карабин','Осколочная','Дымовая','Световая','Ложная'];
+// Held item codes are independent of the five hotkeys. 0 is either gun,
+// 1..4 index the grenade inventory, then come the two non-throwable items.
+export const KNIFE=5,BOMB=6;
+export const grenade=slot=>slot>=1&&slot<=4;
+export const names=['Оружие','Осколочная','Дымовая','Световая','Ложная','Нож','Бомба'];
+export function activeKey(p){
+  return !p.slot?(p.gun===p.sidearm?2:1):p.slot===KNIFE?3:p.slot===BOMB?5:4;
+}
+function selectItem(s,p,key,cycles=1){
+  if(key===1||key===2){
+    const id=key===1?p.primary:p.sidearm;
+    if(!id||(!p.slot&&p.gun===id))return false;
+    selectGun(p,id);return true;
+  }
+  let slot=p.slot;
+  if(key===3)slot=KNIFE;
+  if(key===4){
+    const held=[1,2,3,4].filter(n=>p.stock[n]>0);
+    if(!held.length)return false;
+    slot=held[(held.indexOf(p.slot)+cycles)%held.length];
+  }
+  if(key===5&&s.carrier===p.id&&!p.team&&s.site<0)slot=BOMB;
+  if(slot===p.slot)return false;
+  p.slot=slot;p.reload=0;p.aim=false;
+  return true;
+}
 export const teams=['Атака','Защита'];
-export const keys=['1','2','3','4','5'];
 export const clamp=(n,l,h)=>Math.max(l,Math.min(h,n));
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const eye=p=>({x:p.x,y:p.y+1.6-p.low*.53,z:p.z});
@@ -74,7 +98,7 @@ export function geometry(bounds,map=maps.almira){
     const wasGround=p.y<=floor(p.x,p.z)+.005;
     const crouching=c.low;
     p.low+=((crouching?1:0)-p.low)*Math.min(1,dt*19);
-    const speed=(crouching?2.16:c.walk?2.55:c.aim?3.18:5.72)*(c.use?.58:1);
+    const speed=(crouching?2.16:c.walk?2.55:c.aim&&!p.slot?3.18:p.slot===KNIFE?5.72*1.25:5.72)*(c.use?.58:1);
     if(wasGround&&c.jump&&!crouching){p.vy=7.6;sound?.('jump',p);}
     const scalar=speed*dt/Math.max(1,Math.hypot(c.mx,c.mz));
     const a=Math.cos(p.yaw),b=Math.sin(p.yaw),x=p.x,z=p.z;
@@ -145,7 +169,7 @@ const hitboxes=[
     ['arms',side*.09-.05,side*.09+.05,1.24,1.392,.31,side>0?.398:.61]
   ])
 ];
-export const plantTime=3,defuseTime=5,bombTime=40;
+export const plantTime=5,defuseTime=5,bombTime=40;
 const pos=([x,z])=>({x,z,y:0});
 export function interaction(geo,s,p){
   if(!p.hp||s.stage!=='live'||p.y>.25||p.vy||p.awaitRelease)return '';
@@ -194,13 +218,30 @@ export function makeMatch(geo,human,practice,emit){
       if(practice){p.hp=100;return;}
       if(state.carrier===p.id)drop(p);
       p.deaths++;p.moving=false;p.progress=0;
-      if(p!==a){a.kills++;a.cash+=killPay;}
-      sound('kill',p,{attacker:a.id,weapon,head});
+      // A delayed grenade must not inherit the payout of the gun now in hand.
+      const reward=p===a?0:(weapon===0?guns[a.gun].reward:null)??killPay;
+      if(p!==a){a.kills++;a.cash+=reward;}
+      sound('kill',p,{attacker:a.id,weapon,head,reward});
     }
   }
   function reload(p){
     if(p.reload||p.ammo===guns[p.gun].mag||p.slot)return;
     p.reload=guns[p.gun].reload;sound('reload',p,{gun:p.gun});
+  }
+  function slash(p){
+    const src=eye(p),dir=direction(p.yaw,p.pitch);
+    p.cool=.48;
+    let victim=null,best=1.85;
+    for(const q of state.players){
+      if(!q.hp||q.team===p.team)continue;
+      for(const height of [.67,1.12,1.54]){
+        const point={...q,y:q.y+height*(1-q.low*.3)},d=length(src,point);
+        if(d>=best||dot(diff(point,src),dir)<.81*d||!geo.visible(src,point))continue;
+        victim=q;best=d;
+      }
+    }
+    sound('slash',p);
+    if(victim)harm(victim,p,50,KNIFE);
   }
   function shoot(p,isBot){
     if(!p.ammo){reload(p);return;}
@@ -261,6 +302,7 @@ export function makeMatch(geo,human,practice,emit){
     const c=empty();
     c.yaw=p.yaw;c.pitch=p.pitch;
     if(state.stage!=='live')return c;
+    if(p.slot)c.pick=p.gun===p.sidearm?2:1;
     if(p.blind>0){c.low=true;p.delay=.6;return c;}
     const active=state.site>=0,carrier=get(state.carrier);
     if(!p.team&&!active&&carrier&&!carrier.bot&&carrier.z<22){
@@ -280,7 +322,9 @@ export function makeMatch(geo,human,practice,emit){
       threat=o;range=d;
     }
     if(canUse&&(!threat||p.progress>.38||(active&&state.time<6))){
-      c.use=true;return c;
+      if(canUse==='plant'){c.pick=5;c.fire=true;}
+      else c.use=true;
+      return c;
     }
     if(threat){
       const t=eye(threat);
@@ -325,12 +369,14 @@ export function makeMatch(geo,human,practice,emit){
   function use(p,action,dt){
     if(!p.progress){sound('use',p);p.reload=0;}
     const planting=action==='plant';
+    const last=Math.floor(p.progress*10);
     p.progress+=dt/(planting?plantTime:defuseTime);
+    if(planting&&Math.floor(p.progress*10)>last&&p.progress<.99)sound('keypad',p);
     if(p.progress<1-1e-8)return;
     p.progress=0;p.awaitRelease=true;
     if(planting){
       state.site=siteAt(map,p);state.bomb={x:p.x,y:0,z:p.z};
-      state.carrier=-1;state.time=bombTime;beep=0;sound('armed',p,{site:state.site});
+      selectGun(p,p.gun);state.carrier=-1;state.time=bombTime;beep=0;sound('armed',p,{site:state.site});
     }else{
       sound('defused',p);
       if(practice)resetBomb();
@@ -378,21 +424,21 @@ export function makeMatch(geo,human,practice,emit){
       p.yaw=c.yaw;p.pitch=c.pitch;
       p.cool=Math.max(0,p.cool-dt);p.blind=Math.max(0,p.blind-dt);
       if(p.reload>0&&(p.reload=Math.max(0,p.reload-dt))===0){p.ammo=guns[p.gun].mag;sound('loaded',p);}
-      if(c.pick===0||c.pick===5){
-        const id=c.pick===5?p.sidearm:p.primary||p.sidearm;
-        if(p.slot||id!==p.gun){selectGun(p,id);sound('equip',p,{gun:id});}
-      }else if(c.pick!=null&&p.stock[c.pick]&&p.slot!==c.pick){
-        p.slot=c.pick;p.reload=0;sound('equip',p,{slot:p.slot});
+      if(c.pick&&selectItem(state,p,c.pick,c.cycles||1)){
+        p.progress=0;sound('equip',p,{gun:p.gun,slot:p.slot});
       }
-      c.pick=null;
+      c.pick=null;c.cycles=0;
       if(state.stage!=='live'){c.tap=0;c.jump=false;c.reload=false;continue;}
-      const aiming=!!c.aim&&!p.slot&&!p.reload;
+      if(!c.use&&!c.fire)p.awaitRelease=false;
+      const canUse=interaction(geo,state,p);
+      const planting=canUse==='plant'&&p.slot===BOMB&&c.fire;
+      const action=planting?'plant':canUse==='defuse'&&c.use?'defuse':'';
+      const aiming=!!c.aim&&!p.slot&&!p.reload&&!action;
+      const low=!!(c.low||planting);
       if(!p.bot&&p.aim!==aiming)sound(aiming?'aim':'lower',p);
-      if(!p.bot&&!!p.crouching!==!!c.low)sound(c.low?'crouch':'rise',p);
-      p.crouching=!!c.low;p.aim=aiming;
-      if(!c.use)p.awaitRelease=false;
-      const action=c.use&&interaction(geo,state,p);
-      geo.move(p,action?{...c,mx:0,mz:0,jump:false}:c,dt,sound);
+      if(!p.bot&&!!p.crouching!==low)sound(low?'crouch':'rise',p);
+      p.crouching=low;p.aim=aiming;
+      geo.move(p,action?{...c,mx:0,mz:0,jump:false,low}:c,dt,sound);
       c.jump=false;
       if(!p.team&&state.site<0&&state.carrier<0&&dist(p,state.bomb)<1.45&&
         Math.abs(p.y-state.bomb.y)<1.7&&geo.visible(eye(p),{...state.bomb,y:state.bomb.y+.16})){
@@ -406,13 +452,14 @@ export function makeMatch(geo,human,practice,emit){
       p.progress=0;
       if(c.reload)reload(p);
       c.reload=false;
-      if(!p.progress&&!p.cool&&!p.reload){
-        if(p.slot&&c.tap){
+      if(!p.awaitRelease&&!p.cool&&!p.reload){
+        if(p.slot===KNIFE&&(c.tap===1||c.fire))slash(p);
+        else if(grenade(p.slot)&&c.tap){
           const g=geo.toss(p,p.slot,c.tap===2);
           g.key=serial++;state.grenades.push(g);
           sound('throw',p,{slot:p.slot});
           if(!practice)p.stock[p.slot]=0;
-          p.slot=0;p.cool=.48;
+          p.slot=0;p.cool=.48;p.awaitRelease=!!c.fire;
         }else if(!p.slot&&(c.tap===1||c.fire&&(p.bot||guns[p.gun].auto)))shoot(p,p.bot);
       }
       c.tap=0;

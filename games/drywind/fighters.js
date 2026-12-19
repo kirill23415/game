@@ -1,9 +1,10 @@
+import {KNIFE,BOMB} from './match.js?v=2';
 import {batch} from './world.js';
 import {guns} from './economy.js';
 
 // All silhouettes, fabrics and head maps are built locally. The six players
 // share two sets of buffers; each has its own joints, weapon and stance.
-export function makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,sole}){
+export function makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,sole,gear:props}){
   const PI=Math.PI,TAU=2*PI,sides=[-1,1],white=0xffffff;
   const black=0x202126,iron=0x545353,skin=0xd39b75;
   let seed=762;
@@ -386,7 +387,7 @@ export function makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,
       const key=slot||id;
       if(shown===key)return;
       if(!loadout.has(key)){
-        const mesh=(slot?cans[slot-1]:rack[id]).clone();
+        const mesh=(slot===KNIFE?props.knife:slot===BOMB?props.device:slot?cans[slot-1]:rack[id]).clone();
         mesh.visible=true;loadout.set(key,mesh);
       }
       item.clear();item.add(loadout.get(key));shown=key;
@@ -395,9 +396,11 @@ export function makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,
     function animate(q,t,dt,display=false){
       const {gun,slot}=q,side=!!guns[gun].side;
       wield(gun,slot);
+      const blade=slot===KNIFE,device=slot===BOMB;
+      const swing=Math.sin(actor.swing*PI);actor.swing=Math.max(0,actor.swing-dt*2.8);
       const low=q.low||0,air=Math.min(1,Math.abs(q.vy||0)*.22);
       pace+=((q.moving?1:0)-pace)*Math.min(1,dt*14);
-      phase+=dt*(low?7:13)*pace;
+      phase+=dt*(low?7:blade?16.25:13)*pace;
       const bob=Math.sin(t*2.7+i)*.003-.023*pace*Math.sin(phase)**2;
       const lift=bob-.47*low,lean=.047*low;
       const loading=q.reload?Math.sin(PI*q.reload/guns[gun].reload):0;
@@ -411,7 +414,16 @@ export function makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,
       const rest=display&&ct;
       gear.position.set(rest?.155:.051,1.377+lift+(q.aim?.046:0)-(display?(ct?.05:.07):0),(rest?.18:.049)-.023*kick);
       gear.rotation.set(-pitch,display&&ct?-.78:-.035,-loading*.48,'YXZ');
-      const grip=slot?.366:side?.459:.322;
+      const grip=blade?.421:slot?.366:side?.459:.322;
+      if(device){
+        gear.position.set(0,1.24+lift-.12*(q.progress||0),.071);
+        gear.rotation.set(.19,0,0);
+      }
+      if(blade){
+        gear.position.set(.193-swing*.31,1.25+lift+swing*.133,.042+swing*.1);
+        gear.rotation.set(-.16-pitch*.45,.32-swing*.89,-.31);
+      }
+      item.rotation.x=device?-.81:0;
       item.position.set(0,slot?-.066:0,grip);
       for(const {s,thigh,calf,foot,sleeve,forearm,hand} of limbs){
         const hip=V(s*.102,.859+lift,-lean);
@@ -426,8 +438,11 @@ export function makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,
         const hold=V(front?-.046:.022,front?-.056:-.094,grip+(front?.17:-.057));
         if(side)hold.set(front?-.038:.025,front?-.096:-.08,grip+(front?.008:-.047));
         if(slot)hold.set(s*.043,-.092,grip-.026*s);
+        if(device)hold.set(s*.173,-.103,grip-.018);
+        if(blade)hold.set(0,-.074,grip);
         if(front&&loading){hold.y-=loading*.173;hold.z-=loading*.195;}
         hold.applyEuler(gear.rotation).add(gear.position);
+        if(blade&&front)hold.set(-.19,1.17+lift+.06*swing,.42-.06*swing);
         if(!front&&toss){hold.y+=toss*.22;hold.z+=toss*.151;}
         hand.position.copy(hold);hand.rotation.copy(gear.rotation);
         hand.rotateX(front&&!side?1.31:.07);
@@ -435,7 +450,7 @@ export function makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,
         bend(sleeve,forearm,shoulder,wrist,V(s*.36,-1,.12),.314,.269);
       }
     }
-    const actor={model,bar,health,animate,kick:0,toss:0};
+    const actor={model,bar,health,animate,kick:0,toss:0,swing:0};
     return actor;
   };
 }

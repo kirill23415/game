@@ -1,3 +1,4 @@
+import {KNIFE,BOMB} from './match.js?v=2';
 import {guns} from './economy.js';
 // Original procedural effects. Build the short samples once, then spatialize each voice.
 export function sounds(){
@@ -61,6 +62,10 @@ export function sounds(){
     make('hurt',[[0,.19,.52,196,61],[.018,.142,.47,1270,400,1.9]]);
     make('hit',[[0,.035,.23,3000,1200,1],[.021,.064,.11,1254,910]]);
     make('kill',[[0,.18,.28,470,280],[.085,.24,.24,249,121]]);
+    make('draw',[[0,.27,.36,6220,920,1.5],[.092,.31,.062,2530,2340],[.1,.21,.058,3515,3260]]);
+    make('slash',[[0,.31,.66,1170,4580,1.9,.053],[.068,.21,.51,410,71,1.1],[.12,.14,.32,1600,140,1]]);
+    make('case',[[0,.37,.47,690,120,2,.03],[.09,.17,.2,1608,269,1.5],[.19,.103,.11,680,680]]);
+    make('keypad',[[0,.077,.19,1520,1040,1],[.008,.12,.074,1140,1139]]);
     make('use',[[0,.23,.17,360,660],[.119,.15,.16,790,990]]);
     make('pickup',[[0,.17,.22,505,801],[.09,.22,.14,803,1301]]);
     make('drop',[[0,.35,.61,190,43],[.06,.22,.65,1605,182,1.6]]);
@@ -77,7 +82,7 @@ export function sounds(){
     if(!ac||volume===0)return;
     if(kind==='decoy')kind='shot';
     if(kind==='quiet'){kind='step';scale*=.23;}
-    if(kind==='equip'&&e?.slot)kind='pin';
+    if(kind==='equip'&&e?.slot)kind=e.slot===KNIFE?'draw':e.slot===BOMB?'case':'pin';
     if(!Object.hasOwn(samples,kind))return;
     const source=ac.createBufferSource(),gain=ac.createGain(),pan=ac.createStereoPanner();
     const gun=e?.gun;

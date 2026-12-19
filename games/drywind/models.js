@@ -1,3 +1,5 @@
+import {equipment} from './gear.js';
+import {grenade} from './match.js?v=2';
 import {makeSquad} from './fighters.js';
 import {guns} from './economy.js';
 import {batch} from './world.js';
@@ -356,8 +358,12 @@ export function arsenal(T,scene){
   for(let j=0;j<4;j++)tube(fist,[.048,-.079+j*.024,.037],[-.033,-.079+j*.024,.043],.014,0x2d3539);
   batch(T,fist);
   const held=cans.map(c=>{const o=c.clone();fist.add(o);return o;});
-  function equip(type,t,throwing){
-    blaster.visible=!type && throwing<.01;fist.visible=!blaster.visible;
+  const gear=equipment(T,view,{group,box,tube,ball,part});
+  function equip(p,t,throwing,swing,timer){
+    const type=p.slot;
+    gear.animate(p,t,swing,timer);
+    blaster.visible=!type&&throwing<.01;
+    fist.visible=grenade(type)||(!type&&!blaster.visible);
     if(type)held.forEach((o,i)=>o.visible=i===type-1);
     else held.forEach(o=>o.visible=false);
     fist.position.set(.163,-.17+Math.sin(t*3)*.004+throwing*.12,-.38-throwing*.18);
@@ -375,7 +381,7 @@ export function arsenal(T,scene){
     [0x444740,[0x444740,0x7d7149]],[0x232728,[0x232728,0x31331e]]
   ]);
   const tint=new T.Color();
-  for(const g of [arm,hands,fist])for(const mesh of g.children){
+  for(const g of [arm,hands,fist,...gear.hands])for(const mesh of g.children){
     if(!mesh.isMesh)continue;
     const geometry=mesh.geometry,orig=geometry.attributes.color;
     const variants=[orig.clone(),orig.clone()];
@@ -393,7 +399,7 @@ export function arsenal(T,scene){
     uniform=team;
     for(const {geometry,variants} of variations)geometry.setAttribute('color',variants[team]);
   }
-  const operator=makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,sole});
-  return {operator,pose,view,lens,blaster,equip,cans,rack};
+  const operator=makeSquad(T,scene,{group,box,ball,tube,ring,part,mats,rack,cans,sole,gear});
+  return {operator,pose,view,lens,blaster,equip,cans,rack,device:gear.device};
 
 }

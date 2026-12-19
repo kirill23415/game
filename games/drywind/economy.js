@@ -4,7 +4,7 @@ export const guns={
   usp:  {name:'USP',         price:0,   mag:12,damage:32,head:100,interval:.17, reload:1.45,recoil:.56,side:true},
   tec:  {name:'Tec-9',       price:500, mag:18,damage:34,head:100,interval:.12, reload:1.62,recoil:.69,side:true},
   eagle:{name:'Desert Eagle',price:700, mag:7, damage:61,head:100,interval:.29, reload:1.9, recoil:1.34,side:true},
-  ump:  {name:'UMP-45',      price:1200,mag:25,damage:25,head:75, interval:.088,reload:1.85,recoil:.68,auto:true},
+  ump:  {name:'UMP-45',      reward:600,      price:1200,mag:25,damage:25,head:75, interval:.088,reload:1.85,recoil:.68,auto:true},
   k17:  {name:'FAMAS',price:2100,mag:30,damage:25,head:50,arms:40,legs:35,interval:.105,reload:1.65,recoil:.88,auto:true},
   ak:   {name:'АК-47',       price:2700,mag:30,damage:36,head:140,interval:.1,  reload:2.33,recoil:1.1, auto:true},
   ssg:  {name:'SSG-47',      price:1750,mag:10,damage:50,head:100,arms:83,legs:33,interval:.9,  reload:2.5, recoil:1.25,scope:23},

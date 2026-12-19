@@ -3,7 +3,7 @@ import {clamp} from './match.js?v=2';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const codeOf=text=>text.trim().toUpperCase().replace(/\s|-/g,'');
 const randomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('');
-const prefix='drywind-v6-';
+const prefix='drywind-v7-';
 export function room(code,onStatus,onMessage,onPlayers,onExit){
   const host=!code;
   if(host)code=randomCode();
@@ -100,10 +100,14 @@ export function room(code,onStatus,onMessage,onPlayers,onExit){
 }
 export function unpackInput(d,old){
   const num=(v,r)=>Number.isFinite(v)?clamp(v,-r,r):0;
+  const pick=Number.isInteger(d.pick)&&d.pick>=1&&d.pick<=5?d.pick:null;
+  // Do not lose rapid taps of 4 if two messages arrive in one server tick.
+  const taps=Number.isInteger(d.cycles)?clamp(d.cycles,1,32):1;
+  const cycles=pick===4?taps+(old?.pick===4?old.cycles:0):pick?1:old?.cycles||0;
   return {yaw:num(d.yaw,10000),pitch:num(d.pitch,1.48),mx:num(d.mx,1),mz:num(d.mz,1),
     low:!!d.low,use:!!d.use,aim:!!d.aim,walk:!!d.walk,fire:!!d.fire,jump:!!(d.jump||old?.jump),reload:!!(d.reload||old?.reload),
     tap:[1,2].includes(d.tap)?d.tap:old?.tap||0,
-    pick:Number.isInteger(d.pick)&&d.pick>=0&&d.pick<=5?d.pick:old?.pick??null};
+    pick:pick??old?.pick??null,cycles};
 }
 export function pack(state){
   // Omit private bot goals and ballistic velocities. Quantize positions.
