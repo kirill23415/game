@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Южный эфир • Игры Кирилла</title>
+<link rel="preload" href="sunset.webp" as="image">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<canvas id="city"></canvas>
+<div id="hud" hidden>
+ <div id="vignette"></div>
+ <aside><small id="chapter"></small><h2 id="objective"></h2><div id="distance"></div></aside>
+ <div id="status"><b id="stars"></b><strong id="cash"></strong><span id="name"></span></div>
+ <div id="timer"></div>
+ <div id="radar"><canvas width="410" height="410" id="mini"></canvas><div id="district"></div></div>
+ <div id="speed"><b></b> <small>КМ/Ч</small><div><i></i></div></div>
+ <div id="radio"></div>
+ <div id="talk" hidden></div>
+ <div id="help"></div>
+ <div id="toast" hidden></div>
+ <div id="commands"></div>
+ <div id="touch"><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button><button data-key="KeyS">▼</button><button data-key="KeyW">▲</button>
+ <button data-key="KeyF">F</button><button data-key="Space">␣</button><button data-key="KeyE">E</button><button data-key="Escape">Ⅱ</button></div>
+</div>
+<section id="home">
+ <header><a href="../../index.html"><span>←</span> Игры Кирилла</a>
+ <button id="sound" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="none"/><path d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path d="M3 3l18 18" id="mute" visibility="hidden"/></svg></button></header>
+ <main>
+ <div class="lockup">
+ <div class="freq"><svg viewBox="0 0 42 20" stroke-width="2.5"><path d="M2 8v4M8 5v10M14 1v18M20 6v8M26 3v14M32 7v6M38 9v2"/></svg> СОЛЬ-БЕЙ <span>•</span> 97.4 FM</div>
+ <h1>ЮЖНЫЙ<br><span>ЭФИР</span></h1>
+ <svg id="stripe" viewBox="0 0 380 36" fill="currentColor" stroke="none"><path d="M1 26Q146 1 370 3L336 6L374 6L305 11Q131 17 28 35L44 29L9 34L22 28Z"/></svg>
+ </div>
+ <nav>
+ <button id="story" class="cta"><svg viewBox="0 0 24 24" stroke="none" fill="currentColor"><path d="M5 3L21 12L5 21Z"/></svg><span>Начать сюжет</span></button>
+ <button id="ride"><svg viewBox="0 0 24 24"><path d="M3 11l2-6h14l2 6v7H3zM3 11h18M6 14h2m8 0h2M5 18v2m14-2v2"/></svg>Свободная езда</button>
+ <button id="guide"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></svg>Управление</button>
+ </nav>
+ </main>
+ <div id="saved"></div>
+</section>
+<div id="loading" hidden><div class="wheel"></div><b>Загружаем Соль-Бей…</b></div>
+<section id="overlay" hidden><div id="panel"></div></section>
+<script type="module" src="game.js"></script>
+</body></html>
