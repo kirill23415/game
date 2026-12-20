@@ -1,5 +1,5 @@
 import {T,V,pi,texture,group,mesh,box,face,rod,oval,bake,lit,flat,wheel,rgb} from './shape.js';
-import {rng} from './world.js';
+import {clamp,rng} from './world.js';
 const tau=2*pi, rnd=rng(71);
 const shadow=flat(0x11091c,{map:texture(128,128,c=>{const g=c.createRadialGradient(64,64,20,64,64,64);g.addColorStop(0,'#fff');g.addColorStop(.6,'#ffffff99');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,128,128)}),transparent:true,opacity:.84,depthWrite:false});
 export function blob(root,w,d){return face(root,shadow,0,.064,0,w,d,0,-pi/2)}
@@ -192,20 +192,55 @@ export function actor(parent,id){
   leg.position.set(.096*j,-.05,0);arm.position.set(.221*j,.462,0);arm.rotation.z=.13*j;shin.position.y=-.41;hand.position.y=-.3;
   hips.add(arm,leg);arm.add(hand);leg.add(shin);limbs.push({leg,shin,arm,hand,j})
  }
- blob(root,1.15,1.25);
+ const shadow=blob(root,1.15,1.25);
  let phase=0;
- return (p,t,dt,visible)=>{
+ return (p,t,dt,visible,mount)=>{
   root.visible=visible;if(!visible)return;
-  root.position.set(p.x,p.y||0,p.z);root.rotation.y=-p.a;
+  shadow.visible=!mount;
+  if(mount){seated(root,hips,torso,limbs,p,mount);return}
+  root.position.set(p.x,p.y||0,p.z);root.rotation.set(0,-p.a,0);hips.position.set(0,0,0);
+  torso.rotation.set(0,0,0);
   const w=Math.min(1,p.v/5.5),run=Math.min(p.v/2,1);
   phase+=dt*(4.3+w*7);
   hips.position.y=.93+.045*run*Math.abs(Math.sin(phase))+.006*Math.sin(t*2.8);
   hips.rotation.y=.1*run*Math.sin(phase);torso.rotation.x=-.19*w;torso.rotation.y=-.19*run*Math.sin(phase);
   for(let {leg,shin,arm,hand,j} of limbs){
+   leg.position.set(.096*j,-.05,0);arm.position.set(.221*j,.462,0);
+   for(const o of [leg,shin,arm,hand])o.rotation.set(0,0,0);
    const a=j*Math.sin(phase)*run;
    leg.rotation.x=a*(.46+.45*w)+.07;shin.rotation.x=-.085-Math.max(0,-j*Math.cos(phase))*run*(.56+.7*w);
    arm.rotation.x=-a*.74-w*.36;hand.rotation.x=.22+w;
    if(p.y>.1){leg.rotation.x=j*.53;shin.rotation.x=-.68;arm.rotation.z=j*.82}else arm.rotation.z=j*.13
   }
+ }
+}
+
+const down=V(0,-1,0);
+// Two-link limb solver keeps hands on the moving grips, even in countersteer.
+function reach(upper,lower,start,end,bend,l1,l2){
+ const dir=end.clone().sub(start);
+ const len=clamp(dir.length(),Math.abs(l1-l2)+.002,l1+l2-.0002);
+ dir.normalize();bend.addScaledVector(dir,-dir.dot(bend)).normalize();
+ const along=(len*len+l1*l1-l2*l2)/(2*len);
+ const joint=start.clone().addScaledVector(dir,along).addScaledVector(bend,Math.sqrt(Math.max(0,l1*l1-along*along)));
+ upper.position.copy(start);
+ upper.quaternion.setFromUnitVectors(down,joint.clone().sub(start).normalize());
+ lower.quaternion.setFromUnitVectors(down,end.clone().sub(joint).normalize()).premultiply(upper.quaternion.clone().invert())
+}
+
+function seated(root,hips,torso,limbs,c,mount){
+ const {hull,front}=mount;
+ hull.updateWorldMatrix(true,false);
+ root.position.setFromMatrixPosition(hull.matrixWorld);
+ hull.getWorldQuaternion(root.quaternion);
+ const crouch=.32+clamp(c.v/53,0,1)*.16-c.lift*.125;
+ hips.position.set(0,.914,.092);hips.rotation.set(0,0,0);
+ torso.rotation.set(-crouch,0,-c.tilt*.17);
+ for(const {leg,shin,arm,hand,j} of limbs){
+  const shoulder=V(j*.207,.455,0).applyQuaternion(torso.quaternion);
+  const grip=V(j*.314,1.03,0).applyQuaternion(front.quaternion).add(front.position).sub(hips.position);
+  reach(arm,hand,shoulder,grip,V(j*.76,-1,.46),.3,.284);
+  const foot=V(j*.245,.406,.12).sub(hips.position);
+  reach(leg,shin,V(j*.115,-.047,0),foot,V(j*.18,0,-1),.41,.403)
  }
 }

@@ -65,6 +65,12 @@ aside h2{font:700 clamp(14px,1.35vw,24px)/1.28 Arial;margin:5px 0 1px}
 #talk{bottom:12%;background:#100d20cb;padding:10px 15px;border-radius:4px;line-height:1.4;font-size:clamp(14px,1.3vw,23px);max-width:51%;width:max-content}
 #help{bottom:23.5%;font-size:clamp(13px,1.15vw,19px);font-weight:bold;background:#161028dc;padding:.6em .95em;border-radius:4px}
 #help:empty,#commands:empty{display:none}
+#trick{top:26%;right:var(--pad);padding:.44em .82em .55em 1em;line-height:1.1;display:grid;text-align:right;justify-items:end;background:linear-gradient(90deg,transparent,#06162fec 37%);border-right:3px solid var(--t);transform:skew(-7deg)}
+#trick b{font-size:clamp(10px,1.03vw,19px);font-weight:900;text-transform:uppercase;letter-spacing:.11em;color:var(--t)}
+#trick span{font-size:clamp(24px,2.9vw,48px);font-weight:900;color:var(--a)}
+#touch #handbrake{font:bold 12px Arial}
+#touch #lift{font:bold 13px Arial;left:calc(2% + 59px);bottom:calc(4% + 61px);border-color:var(--t);color:var(--t)}
+@media(max-aspect-ratio:1/1){#trick{top:36%;padding:.35em .5em}}
 kbd{padding:2px 6px;border-radius:3px;background:var(--paper);color:#161023;font:bold .96em Arial;text-shadow:none}
 #toast{top:20%;color:#fff0bb;font:bold clamp(23px,3.3vw,65px) South;transform:translateX(-50%) skew(-9deg);text-shadow:0 2px 0 #b73363,0 2px 14px #1c0c2a}
 #commands{bottom:3.5%;font-size:clamp(10px,.9vw,17px);letter-spacing:.055em;white-space:nowrap}

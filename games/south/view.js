@@ -3,6 +3,8 @@ import {dist,clamp,sight,tapes,route} from './world.js';
 import {relays,shops,stages} from './story.js';
 import {city} from './city.js';
 import {actor,car,glow} from './models.js';
+import {motorcycle} from './motorcycle.js';
+import {isBike} from './bikes.js';
 import {turn} from './sim.js';
 import {weather} from './rain.js';
 export function display(canvas){
@@ -47,15 +49,40 @@ export function display(canvas){
  const skyLight=new T.SpotLight(0xaddbff,0,42,.52,.75,1.23);
  scene.add(skyLight,skyLight.target);
  const tracks=Array.from({length:56},()=>{const b=box(scene,flat(0x221d2a,{transparent:true,opacity:.68,depthWrite:false}),0,.062,0,.26,.01,1);b.castShadow=false;b.visible=false;return b});
- let skid=0,prev=null,priorGame;
+ // Reuse a small number of translucent sprites for the spray off a sliding tyre.
+ const spray=Array.from({length:17},()=>{
+  const s=glow(scene,0xb7d9ff,0,0,0,1);
+  s.visible=false;s.userData.omitMirror=true;return s
+ });
+ let skid=0,puff=0,prev=null,priorGame;
+ const pool=new Map();
  const camera={yaw:0,pitch:.215,delay:0,mode:0,high:true},cars=[];
  function render(g,dt){
   const p=g.pos(),ride=g.ride,t=g.time;
-  if(!cars.length){for(let v of [...g.cars,...g.cops])cars.push(car(scene,v));rain.prepare()}
-  [...g.cars,...g.cops].forEach((v,i)=>cars[i](t,dt,v===p||dist(p,v)<(high?152:98),v));
-  people.forEach((a,i)=>a(g.foot,t,dt,!ride&&i===g.hero));
-  const visible=g.peds.filter(m=>dist(p,m)<64).sort((a,b)=>dist(a,p)-dist(b,p));
-  peds.forEach((a,i)=>a(visible[i],t,dt,!!visible[i]&&(high||i<4)));
+  const bike=isBike(ride),vehicles=[...g.cars,...g.cops];
+  if(!cars.length){for(let v of vehicles)cars.push(isBike(v)?motorcycle(scene,v):car(scene,v));rain.prepare()}
+  const visible=g.peds.filter(m=>dist(p,m)<62).map(m=>({person:m,range:dist(p,m)}));
+  let playerMount;
+  vehicles.forEach((v,i)=>{
+   const d=dist(p,v),isMotor=isBike(v),near=v===p||d<(isMotor?(high?84:65):(high?152:98));
+   cars[i](t,dt,near,v);
+   if(!isMotor)return;
+   if(v===ride)playerMount=cars[i].mount;
+   else if(near&&v.owner)visible.push({person:v.ai?v:v.owner,key:v.owner,range:v.ai?d*.015:d*.64,mount:v.ai?cars[i].mount:null})
+  });
+  people.forEach((a,i)=>a(bike?p:g.foot,t,dt,(!ride||bike)&&i===g.hero,playerMount));
+  visible.sort((a,b)=>a.range-b.range);
+  // Keep a rider's outfit when they dismount or another pedestrian walks past.
+  const shown=visible.slice(0,high?peds.length:Math.max(6,visible.filter(m=>m.mount).length));
+  const current=new Set(shown.map(m=>m.key||m.person));
+  for(const [key,a] of pool)if(!current.has(key)){a(null,t,dt,false);pool.delete(key)}
+  const used=new Set(pool.values()),free=peds.filter(a=>!used.has(a));
+  for(const m of shown){
+   const key=m.key||m.person;
+   if(!pool.has(key))pool.set(key,free.shift());
+   pool.get(key)(m.person,t,dt,true,m.mount)
+  }
+  for(const a of free)a(null,t,dt,false);
   coins.forEach((c,i)=>{c.visible=i===tapes.length?(g.story&&g.stage===2):!g.got.includes(i)&&dist(tapes[i],p)<80;c.rotation.y=t*2;c.position.y=1+Math.sin(t*3)*.15});
   markers.visible=!!g.goal;
   if(g.goal){
@@ -66,13 +93,14 @@ export function display(canvas){
   }
   camera.delay-=dt;
   if(ride&&camera.delay<=0){
-   camera.yaw+=turn(camera.yaw,p.a)*(1-Math.exp(-dt*5.2));
+   const side=bike&&camera.mode!==2?p.lift*.77+(p.drifting?p.steer*.46:0):0;
+   camera.yaw+=turn(camera.yaw,p.a-side)*(1-Math.exp(-dt*(bike?6.4:5.2)));
    camera.pitch+=(.217-camera.pitch)*(1-Math.exp(-dt*4))
   }
   const a=camera.yaw,co=Math.cos(a),si=Math.sin(a),far=camera.mode===1,hood=ride&&camera.mode===2;
-  let y=ride?(ride.type==='suv'?1.28:1.12):1.24;
-  let r=ride?(far?10.7:7.35)+Math.abs(p.v)*.018:far?6.8:4.1;
-  if(hood){r=-1.15;y+=.32}
+  let y=bike?1.01+p.lift*.53:ride?(ride.type==='suv'?1.28:1.12):1.24;
+  let r=bike?(far?7.7:4.68)+Math.abs(p.v)*.012:ride?(far?10.7:7.35)+Math.abs(p.v)*.018:far?6.8:4.1;
+  if(hood){r=bike?-.43:-1.15;y+=bike?.61:.32}
   else{
    let test={x:p.x-r*si,z:p.z+r*co};
    while(r>1.2&&!sight(p,test,.33)){r-=.26;test.x=p.x-r*si;test.z=p.z+r*co}
@@ -83,24 +111,39 @@ export function display(canvas){
   cam.lookAt(p.x+si*4,viewY-(hood?.49:Math.tan(camera.pitch)*(4+r)),p.z-co*4);
   cam.fov=(ride?62:57)+(ride?Math.abs(ride.v)*.22:0);cam.updateProjectionMatrix();
   if(g.goal)pointer.rotation.y=-a;
-  if(g!==priorGame){priorGame=g;for(const b of tracks)b.visible=false;prev=null}
-  if(ride&&ride.brake&&Math.abs(p.v)>6&&!p.y){
-   if(prev&&dist(prev,p)>.26){
-    const len=dist(prev,p);
-    if(len<5)for(let i of [-1,1]){
+  if(g!==priorGame){priorGame=g;for(const b of [...tracks,...spray])b.visible=false;prev=null}
+  if(ride&&ride.brake&&Math.abs(p.v)>6&&!p.y&&(!bike||!p.lift)){
+   const mark=bike?{x:p.x-.785*Math.sin(p.a),z:p.z+.785*Math.cos(p.a)}:p;
+   if(prev&&dist(prev,mark)>.19){
+    const len=dist(prev,mark);
+    if(len<5)for(let i of (bike?[0]:[-1,1])){
      const b=tracks[skid++%tracks.length];b.visible=true;b.userData.birth=t;
-     b.position.set((prev.x+p.x)*.5+Math.cos(p.a)*i-Math.sin(p.a)*1.37,.062,(prev.z+p.z)*.5+Math.sin(p.a)*i+Math.cos(p.a)*1.37);
-     b.rotation.y=Math.atan2(p.x-prev.x,p.z-prev.z);b.scale.z=len+.13
+     const z=bike?0:1.37;
+     b.position.set((prev.x+mark.x)*.5+Math.cos(p.a)*i-Math.sin(p.a)*z,.062,(prev.z+mark.z)*.5+Math.sin(p.a)*i+Math.cos(p.a)*z);
+     b.rotation.y=Math.atan2(mark.x-prev.x,mark.z-prev.z);b.scale.z=len+.13;b.scale.x=bike?.175:.26
     }
     prev=null
    }
-   if(!prev)prev={x:p.x,z:p.z}
+   if(!prev)prev={x:mark.x,z:mark.z}
   }else prev=null;
   for(let b of tracks)if(b.visible){b.material.opacity=Math.max(0,.73-(t-b.userData.birth)*.13);b.visible=b.material.opacity>0}
+  if(high&&bike&&p.drifting&&!p.y){
+   const s=spray[puff++%spray.length],sn=Math.sin(p.a),cs=Math.cos(p.a);
+   s.visible=true;s.position.set(p.x-.86*sn,.115,p.z+.86*cs);
+   Object.assign(s.userData,{birth:t,dx:.15*p.slide*cs-2*sn,dz:.15*p.slide*sn+2*cs})
+  }
+  for(const s of spray)if(s.visible){
+   const age=(t-s.userData.birth)/.48;
+   if(age>=1||!high){s.visible=false;continue}
+   s.position.x+=s.userData.dx*dt;s.position.z+=s.userData.dz*dt;
+   s.position.y=.115+.47*age;s.scale.set(.48+age*1.7,.29+age*1.1,1);
+   s.material.opacity=.29*(1-age)*(1-age)
+  }
   const dusk=g.story?[0,.18,.52,.84,1][stages[g.stage].ch]:g.dusk;
   skyLight.intensity=ride?(high?67:42)+dusk*28:0;
-  skyLight.position.set(p.x+Math.sin(p.a)*2.75,1.08,p.z-Math.cos(p.a)*2.75);
-  skyLight.target.position.set(p.x+Math.sin(p.a)*14,0,p.z-Math.cos(p.a)*14);
+  const head=bike?1.25:2.75;
+  skyLight.position.set(p.x+Math.sin(p.a)*head,bike?.93+p.lift*1.52+p.y:1.08,p.z-Math.cos(p.a)*head);
+  skyLight.target.position.set(p.x+Math.sin(p.a)*14,bike?13*p.lift:0,p.z-Math.cos(p.a)*14);
   update(cam,t,p,dusk);
   if(high&&(t-lastTime>.165||t<lastTime||dist(p,lastShadow)>7)){ren.shadowMap.needsUpdate=true;lastTime=t;lastShadow={x:p.x,z:p.z}}
   rain.render(g,p,high)

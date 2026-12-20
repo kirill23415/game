@@ -1,3 +1,4 @@
+import {isBike} from './bikes.js';
 import {createSound} from './audio.js';
 import {dist,clamp,district,point,limits,sight,route} from './world.js';
 import {stages,chapters,shops,endings,names} from './story.js';
@@ -25,13 +26,13 @@ function modal(type,title,sub,desc,buttons){
 }
 function guide(){
  modal('guide','Управление','Соль-Бей  •  97.4 FM',`<dl>
- <dt>W A S D</dt><dd>Идти или управлять машиной</dd>
+ <dt>W A S D</dt><dd>Идти или управлять транспортом</dd>
  <dt>Мышь</dt><dd>Зажми и тяни для обзора</dd>
- <dt>F</dt><dd>Сесть или выйти из машины</dd>
- <dt>Shift</dt><dd>Бежать</dd>
- <dt>Пробел</dt><dd>Прыжок или ручной тормоз</dd>
+ <dt>F</dt><dd>Сесть за руль, угнать байк или выйти</dd>
+ <dt>Shift</dt><dd>Бежать или поднять переднее колесо мотоцикла на скорости от 20 км/ч</dd>
+ <dt>Пробел</dt><dd>Прыжок или ручной тормоз. На байке зажми с A или D для дрифта</dd>
  <dt>E</dt><dd>Действие, ремонт или гудок</dd>
- <dt>M</dt><dd>Карта и точка маршрута</dd>
+ <dt>M</dt><dd>Карта и точка маршрута. Бирюзовые байки можно угнать на F</dd>
  <dt>C / V</dt><dd>Камера / радио</dd>
  <dt>R</dt><dd>Вернуться на дорогу</dd>
  <dt>Esc</dt><dd>Пауза и настройки</dd>
@@ -49,7 +50,7 @@ function pause(){
  modal('pause','Пауза',district(g.pos())+'  •  '+names[g.hero],g.story?'<p>'+stages[g.stage].text+'</p>':'<p>Кассеты  ·  '+g.got.length+' / 10</p>',controls)
 }
 function map(){
- modal('map','Соль-Бей',g.story?'Маршрут к цели':'Нажми на карту, чтобы проложить маршрут','<canvas id="big" width="1040" height="900"></canvas><p style="text-align:center;margin:6px 0">◆ Кассета　 + Ремонт и турбо　 » Трамплин</p>',[['В игру',hidePanel]]);
+ modal('map','Соль-Бей',g.story?'Маршрут к цели':'Нажми на карту, чтобы проложить маршрут','<canvas id="big" width="1040" height="900"></canvas><p style="text-align:center;margin:6px 0"><span style="color:var(--t)"><svg viewBox="0 0 26 18"><circle cx="6" cy="12" r="4"/><circle cx="20" cy="12" r="4"/><path d="M6 12l5-6h6l3 6-4-10h-3M3 5h5l5 6 4-6"/></svg> Байк</span>　◆ Кассета　 + Сервис　 » Трамплин</p>',[['В игру',hidePanel]]);
  panel.className='map';
  const c=$('#big');chart(c,g,true,0);
  c.onclick=e=>{
@@ -105,12 +106,14 @@ $('#ride').onclick=()=>start(false);$('#radar').onclick=()=>{if(!overlay)map()};
 const keyLabel=k=>'<kbd>'+k+'</kbd> ';
 function refresh(){
  const p=g.pos(),car=g.ride,s=g.story&&stages[g.stage],d=g.goal?dist(p,g.goal):Infinity;
+ const bike=isBike(car),near=car?null:g.nearest();
  let objective=s?s.text:g.goal?'Доедь до отметки':'Найди кассеты  ·  '+g.got.length+' / 10',hint='';
  if(s&&(s.kind==='van'||s.kind==='escape'&&s.ch===2)&&g.ride!==g.cars[1])objective='Вернись во внедорожник';
- else if(s&&g.goal?.type&&!car&&s.kind!=='steal'&&s.kind!=='enter')objective='Вернись к машине';
- if(!car&&g.nearest())hint=keyLabel('F')+'Сесть в машину';
+ else if(s&&g.goal?.type&&!car&&s.kind!=='steal'&&s.kind!=='enter')objective=isBike(g.goal)?'Вернись к мотоциклу':'Вернись к машине';
+ if(near)hint=keyLabel('F')+(isBike(near)?(near.owned?'Сесть на байк':'Угнать мотоцикл'):'Сесть в машину');
+ if(!g.story&&car===g.cars[0]&&g.time>2&&g.time<10&&Math.abs(car.v)<1&&dist(car,g.bikes[0])<8)hint='Байк справа у обочины　'+keyLabel('F')+'Выйти';
  if(car&&shops.some(obj=>dist(obj,p)<10))hint=keyLabel('E')+'Ремонт и турбо  ·  200 $';
- if(s?.action&&d<13)hint=car?keyLabel('F')+'Выйти из машины':d<5?keyLabel('E')+s.action:'Подойди ближе';
+ if(s?.action&&d<13)hint=car?keyLabel('F')+(bike?'Слезть с байка':'Выйти из машины'):d<5?keyLabel('E')+s.action:'Подойди ближе';
  if(s?.kind==='escape'&&g.heat&&!g.out&&car)hint='Оторвись на 100 м или сверни за угол';
  if(g.tuning)hint='<div class="dial"><i style="left:'+((Math.sin(g.dial)+1)*50)+'%"></i></div>'+keyLabel('E')+'Поймай сигнал в бирюзовой зоне';
  if(g.heat&&g.caught>.2)hint='Задержание через '+Math.ceil(4.5-g.caught)+' с';
@@ -127,7 +130,14 @@ function refresh(){
  }
  show('#toast',simTime<toastUntil);show('#talk',simTime<talkUntil);
  $('#vignette').style.setProperty('--hit',g.hit>0?'rgba(255,40,80,'+g.hit*2+')':'transparent');
- txt('#commands',!g.story&&car?'F  Выйти　 N  Время суток　 T  Погоня　 M  Карта　 Esc  Пауза':car?'F  Выйти　 C  Камера　 V  Радио　 M  Карта　 Esc  Пауза':'Shift  Бег　 F  В машину　 M  Карта　 Esc  Пауза');
+ show('#trick',bike&&(!!car.stunt||car.holdUntil>g.time));
+ if(bike&&car.stunt){
+  txt('#trick b',car.stunt);txt('#trick span',Math.floor(car.metres)+' м');
+  car.holdUntil=g.time+1.2
+ }
+ show('#lift',bike);
+ if(touch)txt('#handbrake',bike?'Дрифт':car?'Тормоз':'Прыжок');
+ txt('#commands',bike?'Shift  На заднем колесе　 Пробел + A / D  Дрифт　 F  Слезть　 C  Камера':!g.story&&car?'F  Выйти　 N  Время суток　 T  Погоня　 M  Карта　 Esc  Пауза':car?'F  Выйти　 C  Камера　 V  Радио　 M  Карта　 Esc  Пауза':'Shift  Бег　 F  Сесть за руль　 M  Карта　 Esc  Пауза');
  if(simTime-lastMap>.06){chart($('#mini'),g,false,view.camera.yaw);lastMap=simTime}
 }
 function input(code){

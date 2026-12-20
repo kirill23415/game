@@ -60,7 +60,7 @@ export function weather(renderer,scene,cam){
  const wide=renderer.extensions.has('EXT_color_buffer_float');
  const target=(depthBuffer=false)=>new T.WebGLRenderTarget(1,1,{depthBuffer,type:wide?T.HalfFloatType:T.UnsignedByteType});
  const world=target(true),mirror=target(true),chain=[target(),target(),target()];
- const size=new T.Vector2(),pixel=new T.Vector2(),clock={value:0},puddles={value:ripples()},dry={value:0},player={value:new T.Vector4()},tail={value:0};
+ const size=new T.Vector2(),pixel=new T.Vector2(),clock={value:0},puddles={value:ripples()},dry={value:0},player={value:new T.Vector4()},tail={value:0},cycle={value:0};
  const reflected=new T.PerspectiveCamera(),direction=V(),post=new T.Scene(),orth=new T.OrthographicCamera(-1,1,1,-1,0,1);
  const reduce=pass(down,{src:{value:null},stepSize:{value:new T.Vector2()},threshold:{value:0}});
  const final=pass(finish,{colorTex:{value:world.texture},lights:{value:chain[0].texture},blur:{value:chain[1].texture},halo:{value:chain[2].texture},pixel:{value:pixel},strong:{value:wide?1:.72}});
@@ -71,7 +71,7 @@ export function weather(renderer,scene,cam){
   mat.userData.pavement=true;
   mat.customProgramCacheKey=()=>sidewalk?'wetWalk':'wetStreet';
   mat.onBeforeCompile=shader=>{
-   Object.assign(shader.uniforms,{film:{value:mirror.texture},resolution:{value:size},rainNoise:puddles,seconds:clock,cheap:dry,axle:player,brakes:tail});
+   Object.assign(shader.uniforms,{film:{value:mirror.texture},resolution:{value:size},rainNoise:puddles,seconds:clock,cheap:dry,axle:player,brakes:tail,bike:cycle});
    shader.vertexShader='varying vec3 ground;\n'+shader.vertexShader.replace('#include <project_vertex>',`
     #include <project_vertex>
     vec4 wp=vec4(transformed,1.);
@@ -82,7 +82,7 @@ export function weather(renderer,scene,cam){
    `);
    shader.fragmentShader=`
     varying vec3 ground;
-    uniform sampler2D film,rainNoise;uniform float seconds,cheap,brakes;
+    uniform sampler2D film,rainNoise;uniform float seconds,cheap,brakes,bike;
     uniform vec2 resolution;
     uniform vec4 axle;
    `+shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -110,8 +110,8 @@ export function weather(renderer,scene,cam){
     outgoingLight+=vec3(.025,.105,.17)*band*grit;
     vec2 delta=road-axle.xy;
     float x=dot(delta,vec2(axle.w,axle.z)),z=dot(delta,vec2(-axle.z,axle.w));
-    float rear=exp(-pow(abs(abs(x)-.72)*2.95,2.)-abs(z-2.66)*.84);
-    float front=exp(-pow(abs(abs(x)-.76)*.59,2.)-abs(z+6.)*.41);
+    float rear=exp(-pow(abs(abs(x)-.72*(1.-bike))*2.95,2.)-abs(z-mix(2.66,1.18,bike))*.84);
+    float front=exp(-pow(abs(abs(x)-.76*(1.-bike))*.59,2.)-abs(z+6.)*.41);
     outgoingLight+=vec3(.17,.32,.42)*front*grit*step(.01,brakes);
     float under=exp(-x*x*.56-abs(z)*.52);
     outgoingLight+=(brakes*vec3(.92,.009,.046)*rear+vec3(.008,.12,.22)*under*step(.01,brakes))*grit;
@@ -145,6 +145,7 @@ export function weather(renderer,scene,cam){
   resize(high);clock.value=g.time;
   const ride=g.ride;
   player.value.set(p.x,p.z,Math.sin(p.a),Math.cos(p.a));
+  cycle.value=ride?.type==="bike"?1:0;
   tail.value=ride&&!p.y?(ride.brake?1.1:.39):0;
   dry.value=high?0:1;
   cloud.visible=high;cloud.position.copy(cam.position);

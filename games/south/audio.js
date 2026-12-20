@@ -1,5 +1,5 @@
 export function createSound(){
- let ctx,master,engine,motor,alarm,pol,noise,enabled=true,beat=0,count=0;
+ let ctx,master,engine,motor,alarm,pol,noise,enabled=true,beat=0,count=0,skidAt=0;
  function init(){
   if(!ctx){
    ctx=new AudioContext();master=ctx.createGain();master.gain.value=enabled?.48:0;master.connect(ctx.destination);
@@ -22,6 +22,8 @@ export function createSound(){
  function effect(e){
   if(e==='door'||e==='land'||e==='step'){note(126,36,.17,e==='step'?.17:.52);note(1450,0,.1,e==='step'?.09:.34,'noise')}
   if(e==='pass'||e==='repair'){note(587,587,.23,.17);note(880,880,.42,.14,'sine',.12)}
+  if(e==='ignition'){note(94,225,.27,.18,'sawtooth');note(205,96,.4,.13,'triangle',.19)}
+  if(e==='stand'){note(1450,0,.13,.11,'noise');note(195,58,.16,.12)}
   if(e==='jump'||e==='siren')note(225,450,.16,.094);
   if(e==='crash'){note(2100,0,.52,.77,'noise');note(110,24,.47,.87)}
   if(e==='horn'){note(342,342,.34,.2,'sawtooth');note(435,435,.31,.19,'sawtooth')}
@@ -31,7 +33,12 @@ export function createSound(){
  function update(g){
   if(!ctx)return;
   let c=g?.ride,t=ctx.currentTime,v=Math.abs(c?.v||0);
-  engine.frequency.setTargetAtTime(44+Math.min(10,v)*4+(v%12)*5,t,.12);
+  const bike=c?.type==='bike';
+  if(bike&&c.drifting&&t>=skidAt){
+   skidAt=t+.091;note(3300,0,.22,.115,'noise');note(840+65*Math.sin(t*12),801,.17,.038)
+  }
+  const rev=bike?89+Math.min(10,v)*4+v*1.45+(v%13)*4+c.lift*45+Math.abs(c.slide)*1.13:44+Math.min(10,v)*4+(v%12)*5;
+  engine.frequency.setTargetAtTime(rev,t,bike?.058:.12);
   motor.gain.setTargetAtTime(c?.active?.062+v*.0025:0,t,.1);
   pol.gain.setTargetAtTime(g?.heat?.092:0,t,.09);alarm.frequency.setTargetAtTime(708+236*Math.sin(t*4),t,.024);
   if(!c||!enabled||g.station===2||t<beat)return;

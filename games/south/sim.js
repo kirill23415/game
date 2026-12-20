@@ -1,3 +1,4 @@
+import {isBike,populate,settle,ridePlayer,rideTraffic,takeBike,ownerStep} from './bikes.js';
 import {point,rng,dist,clamp,sight,resolve,route,nearX,nearZ,ramps,tapes,xs,zs} from './world.js';
 import {stages,chapters,shops,endings} from './story.js';
 const pi=Math.PI,abs=Math.abs,sin=Math.sin,cos=Math.cos;
@@ -16,6 +17,8 @@ export function create(story,on,save){
  for(let i=0;i<29;i++){
   const x=pick(xs),z=pick(zs),sign=i%2?1:-1;
   const parked=vehicle(x+sign*8.4,z+(z===360?-41:38)+rand()*14,sign===1?0:pi,pick(colors),i%3?'sport':'suv');
+  // Clear the first stretch of seafront for acceleration.
+  if(parked.x>427&&parked.z>0){parked.x=x-8.4;parked.a=pi}
   for(let j=0;j<6&&g.cars.some(c=>dist(c,parked)<12);j++)parked.z-=18;
   if(parked.z< -365)parked.z+=120;
   if(g.cars.some(c=>dist(c,parked)<10))parked.z+=30;
@@ -34,6 +37,7 @@ export function create(story,on,save){
   const u=pick(xs)+(i%3?11.9:-12),z=rand()*720-360;
   const p=person(u,z,i%2?0:pi);p.v=1.2+rand()*.6;g.peds.push(p)
  }
+ populate(g,vehicle);
  const pos=()=>g.ride||g.foot;
  function announce(s){on('toast',s)}
  function clearHeat(){g.heat=g.caught=g.out=0;for(const c of g.cops)c.active=false}
@@ -58,11 +62,11 @@ export function create(story,on,save){
   if(!s)return;
   g.stage=s.stage;g.money=s.money;g.hero=s.hero;g.got=[...s.got];g.lastCar=g.cars[s.last];
   g.foot=person(s.x,s.z,s.a);g.ride=g.cars[s.ride]||null;
-  function place(c,[x,z,a]){Object.assign(c,{x,z,a,ai:false,active:true,v:0,life:100,y:0,vy:0,brake:false,pitch:0,slide:0,tilt:0,steer:0})}
+  function place(c,[x,z,a]){if(isBike(c)){settle(c);c.owner=null}Object.assign(c,{x,z,a,ai:false,active:true,v:0,life:100,y:0,vy:0,brake:false,pitch:0,slide:0,tilt:0,steer:0})}
   place(g.cars[1],s.van);
   if(g.lastCar&&s.park){place(g.lastCar,s.park);g.lastCar.owned=true}
   if(g.ride)place(g.ride,[s.x,s.z,s.a]);
-  clearHeat();g.clock=0;g.cool=0;g.tuning=false;g.hit=0;on('camera',s.a)
+  g.peds=g.peds.filter(p=>!p.walking);clearHeat();g.clock=0;g.cool=0;g.tuning=false;g.hit=0;on('camera',s.a)
  }
  function startStep(){
   const s=stages[g.stage];if(!g.story||!s)return;
@@ -90,25 +94,36 @@ export function create(story,on,save){
  function recover(){
   const p=pos(),x=nearX(p.x),z=nearZ(p.z);
   if(abs(x-p.x)<abs(z-p.z))p.x=x+3;else p.z=z+3;
-  Object.assign(p,{v:0,y:0,vy:0,slide:0,pitch:0,tilt:0,steer:0,life:100});
+  settle(p);Object.assign(p,{v:0,y:0,vy:0,slide:0,pitch:0,tilt:0,steer:0,life:100});
   on('camera',p.a);on('repair')
  }
  function nearest(){
   let n=null,d=4.65;
-  for(const c of g.cars)if(c.active&&abs(c.v)<4&&dist(c,g.foot)<d&&sight(c,g.foot)){n=c;d=dist(c,g.foot)}
+  for(const c of g.cars){
+   const range=dist(c,g.foot);
+   if(!c.active||range>=d||!sight(c,g.foot))continue;
+   if(isBike(c)?range>3.55:abs(c.v)>=4)continue;
+   n=c;d=range
+  }
   return n
  }
  function transfer(){
   if(g.ride){
    const c=g.ride;if(abs(c.v)>6||c.y>.2){announce('Сначала притормози');return}
-   for(let i of [-1,1]){
-    const p=person(c.x+i*1.95*cos(c.a),c.z+i*1.95*sin(c.a),c.a);resolve(p,.4);
-    if(dist(p,c)>1.4){g.foot=p;break}
+   const gap=isBike(c)?1.24:1.95;
+   const beach=c===g.cars[0]&&dist(c,{x:424,z:291})<3;
+   let landing;
+   for(let i of (beach?[1,-1]:[-1,1])){
+    const p=person(c.x+i*gap*cos(c.a),c.z+i*gap*sin(c.a),c.a);resolve(p,.4);
+    if(dist(p,c)>gap-.29&&sight(p,c)){landing=p;break}
    }
-   c.v=0;c.brake=false;g.ride=null;g.lastCar=c;on('door')
+   if(!landing){announce('Проедь чуть дальше');return}
+   g.foot=landing;settle(c);c.v=0;c.brake=false;g.ride=null;g.lastCar=c;on(isBike(c)?'stand':'door')
   }else{
-   const c=nearest();if(!c){announce('Подойди к припаркованной машине');return}
-   g.ride=g.lastCar=c;c.ai=false;on('camera',c.a);on('door');
+   const c=nearest();if(!c){announce('Подойди ближе к машине или мотоциклу');return}
+   if(isBike(c)){takeBike(c,g);on('ignition');if(!c.owned)announce('Мотоцикл угнан')}
+   else on('door');
+   g.ride=g.lastCar=c;c.ai=false;on('camera',c.a);
    if(!c.owned&&c!==g.cars[0]&&!(c===g.cars[1]&&g.stage===13)&&(!g.story||!g.heat))wanted(1);
    c.owned=true
   }
@@ -167,6 +182,9 @@ export function create(story,on,save){
   c.brake=drift||stop&&c.v>0;
   c.boost=Math.max(0,c.boost-dt);
   const boost=c.boost>0?1.35:1;
+  const bike=isBike(c);
+  if(bike)ridePlayer(c,keys,dt,boost);
+  else{
   c.v+=dt*((gas?(c.v< -1?25:(suv?10:13)*boost):0)-(stop?(c.v>1?23:7):0)-c.v*speed*.0049);
   const coast=dt*(drift?11:gas||stop?.3:2.4);
   c.v=clamp(Math.sign(c.v)*Math.max(0,abs(c.v)-coast),-12,(suv?38:46)*boost);
@@ -176,10 +194,11 @@ export function create(story,on,save){
    c.a+=dt*c.steer*clamp(c.v/6,-1,1)*(drift?2.66:2.03-.022*speed);
    c.slide=smooth(c.slide,drift?-c.steer*c.v*.63:-c.steer*c.v*.066,drift?6:4,dt)
   }
+  }
   c.x+=(sin(c.a)*c.v+cos(c.a)*c.slide)*dt;c.z+=(-cos(c.a)*c.v+sin(c.a)*c.slide)*dt;
-  if(resolve(c,1.88)){
+  if(resolve(c,bike?.9:1.88)){
    if(speed>6)crash(c,speed*.46);
-   c.v*=-.27;c.slide=0
+   c.v*=-.27;c.slide=0;settle(c)
   }
   if(!c.y&&speed>12)for(let r of ramps){
    const xdir=r.x!==300&&r.x!==-180;
@@ -195,7 +214,7 @@ export function create(story,on,save){
  function crash(c,damage){
   if(g.cool>0)return;
   c.life=Math.max(0,c.life-damage);g.cool=.58;g.hit=.33;on('crash');
-  if(!c.life)fail('Машина разбита')
+  if(!c.life)fail(isBike(c)?'Мотоцикл разбит':'Машина разбита')
  }
  function walk(p,keys,dt,yaw){
   const f=+keys.has('KeyW')-keys.has('KeyS'),s=+keys.has('KeyD')-keys.has('KeyA');
@@ -210,21 +229,23 @@ export function create(story,on,save){
  }
  function traffic(dt,p){
   for(let c of g.cars){
-   if(c.ai){
+   if(c.ai&&isBike(c))rideTraffic(c,p,!g.ride,dt);
+   else if(c.ai){
     c.v=smooth(c.v,c.cruise,1,dt);c.x+=sin(c.a)*c.v*dt;c.z-=cos(c.a)*c.v*dt;
     if(c.x>437)c.x=-436;if(c.x< -437)c.x=436;if(c.z>375)c.z=-374;if(c.z< -375)c.z=374
    }
    if(c!==p&&dist(c,p)<4.8&&c.active&&p.y<1.2){
     const dx=p.x-c.x,dz=p.z-c.z,u=cos(c.a)*dx+sin(c.a)*dz,v=-sin(c.a)*dx+cos(c.a)*dz;
-    const r=g.ride?1.18:.4,w=1.08+r,l=2.5+r;
+    const r=isBike(p)?.61:g.ride?1.18:.4,w=(isBike(c)?.4:1.08)+r,l=(isBike(c)?1.17:2.5)+r;
     if(abs(u)>w||abs(v)>l)continue;
+    if(!g.ride&&isBike(c)&&c.ai){c.wait=2;c.v=0}
     if(g.ride&&abs(c.v-p.v)>5&&g.time>(c.bounce||0)){
-     crash(p,Math.min(17,abs(c.v-p.v)*.28));p.v*=.63;
+     crash(p,Math.min(17,abs(c.v-p.v)*.28));p.v*=.63;settle(p);
      if(!g.story&&!g.heat&&abs(p.v)>9)wanted(1)
     }
-    if(c.ai){
+    if(c.ai&&(!isBike(c)||g.ride)){
      if(g.time>(c.bounce||0)){
-      const change=(u>0?-1:1)*3.45;
+      const change=(u>0?-1:1)*(isBike(c)?1.35:3.45);
       c.x+=cos(c.a)*change;c.z+=sin(c.a)*change;
       c.bounce=g.time+2;
      }
@@ -234,7 +255,7 @@ export function create(story,on,save){
     p.x+=a*cos(c.a)-b*sin(c.a);p.z+=a*sin(c.a)+b*cos(c.a);resolve(p,r)
    }
   }
-  for(let h of g.peds){h.z-=cos(h.a)*h.v*dt;if(abs(h.z)>366){h.a+=pi;h.z=clamp(h.z,-366,366)}}
+  for(let h of g.peds){if(h.walking){ownerStep(h,dt);continue}h.z-=cos(h.a)*h.v*dt;if(abs(h.z)>366){h.a+=pi;h.z=clamp(h.z,-366,366)}}
  }
  function police(dt,p){
   if(!g.heat)return;
