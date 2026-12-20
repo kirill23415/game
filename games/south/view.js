@@ -4,21 +4,22 @@ import {relays,shops,stages} from './story.js';
 import {city} from './city.js';
 import {actor,car,glow} from './models.js';
 import {turn} from './sim.js';
+import {weather} from './rain.js';
 export function display(canvas){
- const ren=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
+ const ren=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false});
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(61,1,.085,1350);
  ren.shadowMap.enabled=true;ren.shadowMap.autoUpdate=false;ren.shadowMap.type=T.PCFShadowMap;
  let high=true,lastShadow={x:-999,z:-999},lastTime=-1;
  const gl=ren.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info'),software=info&&/swiftshader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
  function resize(){
   const w=innerWidth,h=innerHeight;
-  ren.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt((high?2300000:software?250000:760000)/(w*h))));
+  ren.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt((high?1900000:software?265000:720000)/(w*h))));
   ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()
  }
  resize();window.addEventListener('resize',resize);
- const update=city(scene);
+ const rain=weather(ren,scene,cam),update=city(scene,rain.wet);
  const people=[actor(scene,0),actor(scene,1)],peds=Array.from({length:10},(_,i)=>actor(scene,i+2));
- const markers=group(scene),yellow=flat(0xffe77e,{side:T.DoubleSide});
+ const markers=group(scene),yellow=flat(0xffec44,{side:T.DoubleSide});yellow.color.multiplyScalar(1.65);
  const ring=mesh(markers,new T.RingGeometry(.91,1,56),yellow);ring.rotation.x=-pi/2;
  const beacon=mesh(markers,new T.CylinderGeometry(1,1,3.5,52,1,true),flat(0xffcd48,{transparent:true,opacity:.2,depthWrite:false,side:T.DoubleSide}),0,1.75);
  const pointer=group(markers);for(let i of [-1,1])box(pointer,yellow,i*.4,0,0,1.18,.3,.25).rotation.z=i*.65;
@@ -43,14 +44,14 @@ export function display(canvas){
   mesh(props,new T.RingGeometry(3.18,3.45,40),mint,p.x,.074,p.z).rotation.x=-pi/2
  }
  batch(scene,props);
- const skyLight=new T.SpotLight(0xffdaa5,0,38,.51,.46,1.4);
+ const skyLight=new T.SpotLight(0xaddbff,0,42,.52,.75,1.23);
  scene.add(skyLight,skyLight.target);
  const tracks=Array.from({length:56},()=>{const b=box(scene,flat(0x221d2a,{transparent:true,opacity:.68,depthWrite:false}),0,.062,0,.26,.01,1);b.castShadow=false;b.visible=false;return b});
  let skid=0,prev=null,priorGame;
  const camera={yaw:0,pitch:.215,delay:0,mode:0,high:true},cars=[];
  function render(g,dt){
   const p=g.pos(),ride=g.ride,t=g.time;
-  if(!cars.length)for(let v of [...g.cars,...g.cops])cars.push(car(scene,v));
+  if(!cars.length){for(let v of [...g.cars,...g.cops])cars.push(car(scene,v));rain.prepare()}
   [...g.cars,...g.cops].forEach((v,i)=>cars[i](t,dt,v===p||dist(p,v)<(high?152:98),v));
   people.forEach((a,i)=>a(g.foot,t,dt,!ride&&i===g.hero));
   const visible=g.peds.filter(m=>dist(p,m)<64).sort((a,b)=>dist(a,p)-dist(b,p));
@@ -97,12 +98,12 @@ export function display(canvas){
   }else prev=null;
   for(let b of tracks)if(b.visible){b.material.opacity=Math.max(0,.73-(t-b.userData.birth)*.13);b.visible=b.material.opacity>0}
   const dusk=g.story?[0,.18,.52,.84,1][stages[g.stage].ch]:g.dusk;
-  skyLight.intensity=ride&&high?dusk*180:0;
+  skyLight.intensity=ride?(high?67:42)+dusk*28:0;
   skyLight.position.set(p.x+Math.sin(p.a)*2.75,1.08,p.z-Math.cos(p.a)*2.75);
   skyLight.target.position.set(p.x+Math.sin(p.a)*14,0,p.z-Math.cos(p.a)*14);
   update(cam,t,p,dusk);
-  if(high&&(t-lastTime>.115||t<lastTime||dist(p,lastShadow)>7)){ren.shadowMap.needsUpdate=true;lastTime=t;lastShadow={x:p.x,z:p.z}}
-  ren.render(scene,cam)
+  if(high&&(t-lastTime>.165||t<lastTime||dist(p,lastShadow)>7)){ren.shadowMap.needsUpdate=true;lastTime=t;lastShadow={x:p.x,z:p.z}}
+  rain.render(g,p,high)
  }
  return {camera,render,quality(){high=!high;ren.shadowMap.enabled=high;ren.shadowMap.needsUpdate=true;camera.high=high;resize()}}
 }

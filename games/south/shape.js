@@ -2,8 +2,8 @@ import * as T from '../drywind/three-r170.min.js';
 export {T};
 export const pi=Math.PI,V=(...a)=>new T.Vector3(...a),rgb=c=>new T.Color(c);
 export function texture(w,h,draw,wrap=false){
- const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
- const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
+ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d',{willReadFrequently:true}),w,h);
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=2;
  if(wrap)t.wrapS=t.wrapT=T.RepeatWrapping;
  return t
 }

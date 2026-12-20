@@ -1,3 +1,4 @@
+import {districtLights} from './district.js';
 import {T,pi,V,texture,lit,flat,unit,quad,mesh,box,rod,face,group,batch,rgb} from './shape.js';
 import {xs,zs,trees,blocks,houses,ramps,rng} from './world.js';
 
@@ -53,10 +54,10 @@ function facade(glass,port){
  },true)
 }
 function label(word,col){
- const map=texture(1024,160,(c,w,h)=>{
-  c.fillStyle='#211a34';c.fillRect(0,0,w,h);c.textBaseline='middle';c.textAlign='center';c.font='italic 900 112px Arial';c.shadowBlur=20;c.fillStyle=c.shadowColor=col;c.fillText(word,w/2,86,970);c.shadowBlur=3;c.fillStyle='#fff4dc';c.fillText(word,w/2,83,970);
+ const map=texture(768,120,(c,w,h)=>{c.scale(.75,.75);w=1024;h=160;
+  c.fillStyle='#211a34';c.fillRect(0,0,w,h);c.textBaseline='middle';c.textAlign='center';c.font='italic 900 112px Arial';c.shadowBlur=0;c.fillStyle=c.shadowColor=col;c.fillText(word,w/2,86,970);c.shadowBlur=0;c.fillStyle='#fff4dc';c.fillText(word,w/2,83,970);
   c.fillStyle=col;c.fillRect(0,6,w,5);c.fillRect(0,h-11,w,5)
- });return flat(white,{map})
+ });return flat(rgb(white).multiplyScalar(2.1),{map})
 }
 function atmosphere(scene){
  const sky=new T.Mesh(new T.SphereGeometry(1030,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{dusk:{value:0}},
@@ -66,57 +67,51 @@ function atmosphere(scene){
  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
  void main(){
  vec3 d=normalize(v);float y=max(d.y,.001);vec3 s=normalize(vec3(-.062,.157,-1.));float r=distance(d,s);
- vec3 col=mix(vec3(1.,.65,.38),vec3(.98,.35,.41),smoothstep(0.,.23,y));col=mix(col,vec3(.26,.26,.50),smoothstep(.14,.53,y));col=mix(col,vec3(.04,.11,.24),smoothstep(.43,1.,y));
  vec2 u=d.xz/(y+.035)*vec2(1.3,3.5);
  float cloud=n(u)*.52+n(u*2.3)*.28+n(u*4.5)*.14+n(u*9.)*.06;
- col=mix(col,mix(vec3(1.,.60,.4),vec3(.52,.32,.52),smoothstep(.25,.51,y)),smoothstep(.47,.74,cloud)*smoothstep(0.,.14,y)*.77);
- col+=vec3(.75,.34,.09)*exp(-r*5.)+vec3(1.,.69,.22)*exp(-r*19.);
- col=mix(col,vec3(1.,1.,.8),1.-smoothstep(.044,.046,r));
- vec3 night=mix(vec3(.49,.094,.21),vec3(.041,.052,.192),smoothstep(0.,.18,y));
- night=mix(night,vec3(.005,.01,.05),smoothstep(.13,.65,y));
- night+=vec3(.16,.055,.13)*smoothstep(.51,.87,cloud);
- night+=smoothstep(.997,1.,hash(floor(vec2(atan(d.x,d.z),asin(d.y))*363.)))*smoothstep(.09,.39,y)*.49;
- col=mix(col,night,dusk);
+ vec3 haze=mix(vec3(.04,.09,.22),vec3(.009,.019,.048),smoothstep(.06,.52,y));
+ haze+=vec3(.10,.33,.42)*exp(-abs(y)*11.);
+ haze+=vec3(.10,.045,.16)*smoothstep(.35,.83,cloud);
+ vec3 horizon=mix(vec3(.80,.081,.27),vec3(.036,.024,.131),smoothstep(.0,.39,y));
+ horizon=mix(horizon,vec3(.008,.023,.078),smoothstep(.3,.8,y));
+ horizon+=smoothstep(.39,.78,cloud)*vec3(.27,.016,.095)*exp(-2.*y);
+ horizon+=vec3(1.4,.36,.034)*exp(-r*7.);
+ float disc=1.-smoothstep(.052,.054,r);
+ vec3 sunColor=mix(vec3(3.6,.14,.064),vec3(4.,1.8,.48),smoothstep(.095,.218,y));
+ horizon=mix(horizon,sunColor,disc);
+ vec3 col=mix(horizon,haze,dusk);
+ col+=vec3(.49,.62,.65)*smoothstep(.999,1.,hash(floor(vec2(atan(d.x,d.z),asin(d.y))*363.)))*smoothstep(.22,.42,y)*dusk;
+ 
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
  }`}));
- sky.renderOrder=-4;scene.add(sky);
+ sky.renderOrder=9;scene.add(sky);
  const water=new T.Mesh(new T.PlaneGeometry(2000,2000),new T.ShaderMaterial({
  uniforms:{t:{value:0},dusk:{value:0}},vertexShader:'varying vec3 v;void main(){v=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}',
  fragmentShader:`uniform float t;uniform float dusk;varying vec3 v;
  void main(){vec3 d=normalize(v-cameraPosition);vec2 u=v.xz;
  float f=sin(u.y*3.+sin(u.x*.6+t)+t)*cos(u.y*2.7-t+sin(u.x*1.3))+.45*sin(u.x*1.9+u.y*14.+t);
  float glint=exp(-abs(d.x+.06+f*.17)*9.)*max(-d.z,0.);
- vec3 col=mix(vec3(.03,.27,.35),vec3(.46,.28,.49),pow(1.+d.y,9.));
+ vec3 col=mix(vec3(.013,.145,.30),vec3(.13,.063,.25),pow(1.+d.y,9.));
  col+=glint*(.22+smoothstep(.26,.72,f))*vec3(1.8,.9,.26)+.035*f;
- col=mix(col,vec3(1.,.59,.42),smoothstep(.985,1.,1.+d.y)*.7);col=mix(col,col*vec3(.28,.18,.46),dusk);
+ col=mix(col,vec3(.56,.12,.24),smoothstep(.985,1.,1.+d.y)*.7);col=mix(col,col*vec3(.28,.18,.46),dusk);
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
  }`}));
- water.rotation.x=-pi/2;water.position.y=-.46;scene.add(water);
+ water.renderOrder=5;water.rotation.x=-pi/2;water.position.y=-.46;scene.add(water);
  return (cam,t,dusk)=>{sky.position.copy(cam.position);water.material.uniforms.t.value=t;sky.material.uniforms.dusk.value=water.material.uniforms.dusk.value=dusk}
 }
-export function city(scene){
+export function city(scene,wet){
  const sky=atmosphere(scene);
- scene.fog=new T.FogExp2(0xf2afaa,.00365);
+ scene.fog=new T.FogExp2(0xf2afaa,.0054);
  const ambient=new T.HemisphereLight(0xffefff,0xe2a7c0,1.72),sun=new T.DirectionalLight(0xffddaa,2.7);
- scene.add(ambient,sun,sun.target);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
- Object.assign(sun.shadow.camera,{left:-65,right:65,top:65,bottom:-65,near:5,far:360});sun.shadow.normalBias=.045;sun.shadow.bias=-.00022;sun.shadow.camera.updateProjectionMatrix();
+ scene.add(ambient,sun,sun.target);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);
+ Object.assign(sun.shadow.camera,{left:-65,right:65,top:65,bottom:-65,near:5,far:360});sun.shadow.normalBias=.06;sun.shadow.bias=-.00022;sun.shadow.camera.updateProjectionMatrix();
  const src=group(),base=lit(white),emit=flat(white),tint=(obj,c)=>{obj.tint=c;return obj},B=(c,...a)=>tint(box(src,base,...a),c),L=(c,...a)=>{const o=tint(box(src,emit,...a),c);o.castShadow=false;return o};
  const twilight={value:0};
- const road=lit(white,{map:asphalt()});
- road.onBeforeCompile=shader=>{
-  shader.uniforms.twilight=twilight;
-  shader.fragmentShader='uniform float twilight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-   float center=abs(vMapUv.x-.5);
-   float band=abs(fract(vMapUv.y*2.+.07)-.5);
-   float shine=smoothstep(.08,.52,center)*exp(-band*band*17.);
-   outgoingLight+=shine*diffuseColor.rgb*(vec3(.55,.29,.12)+twilight*vec3(.68,.2,.35));
-   outgoingLight+=diffuseColor.rgb*vec3(.48,.22,.16)*pow(max(0.,dot(normalize(vViewPosition),normalize(viewMatrix[2].xyz))),12.)*(1.-twilight);
-   #include <opaque_fragment>
-  `)
- };
+ const road=wet(lit(white,{map:asphalt()}));
  const junction=lit(white,{map:texture(512,512,(c,w,h)=>{c.fillStyle='#4e4c53';c.fillRect(0,0,w,h);grain(c,w,h,39)})});
+ wet(junction);
  const store=lit(white,{map:texture(512,256,(c,w,h)=>{
   const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#232035');g.addColorStop(.38,'#674963');g.addColorStop(.85,'#9d695e');g.addColorStop(1,'#241c2b');
   c.fillStyle=g;c.fillRect(0,0,w,h);
@@ -127,7 +122,7 @@ export function city(scene){
  })});
  const pavement=texture(512,512,(c,w,h)=>{c.fillStyle='#b9adac';c.fillRect(0,0,w,h);c.strokeStyle='#6c5d68';for(let i=0;i<8;i++)for(let j=0;j<8;j++)c.strokeRect(i*64,j*64,64,64);grain(c,w,h,35)},true);
  pavement.repeat.set(45,39);
- face(scene,lit(white,{map:pavement}),-4,0,0,882,770,0,-pi/2);
+ face(scene,wet(lit(0xaabbce,{map:pavement}),true),-4,0,0,882,770,0,-pi/2);
  const sand=texture(512,512,(c,w,h)=>{c.fillStyle='#ffe5b7';c.fillRect(0,0,w,h);grain(c,w,h,43)},true);
  sand.repeat.set(2,38);face(scene,lit(white,{map:sand}),451,.015,0,36,770,0,-pi/2);
  for(let x of xs)for(let z of zs){
@@ -135,8 +130,8 @@ export function city(scene){
   if(z<360)face(src,road,x,.028,z+60,20,100,0,-pi/2);
   if(x<420)face(src,road,x+60,.028,z,20,100,pi/2,-pi/2);
   for(const i of [-1,1]){
-   if(z<360)B(0xf6d8c0,x+i*10.15,.08,z+60,.3,.18,99).castShadow=false;
-   if(x<420)B(0xf6d8c0,x+60,.08,z+i*10.15,99,.18,.3).castShadow=false
+   if(z<360)B(0x8794ab,x+i*10.15,.08,z+60,.3,.18,99).castShadow=false;
+   if(x<420)B(0x8794ab,x+60,.08,z+i*10.15,99,.18,.3).castShadow=false
   }
   for(let j of [-1,1]){
    const u=x-11*j,v=z+11*j;
@@ -152,6 +147,7 @@ export function city(scene){
  for(const b of blocks)if(b.park){
   for(let s of [-1,1])for(let j of [-1,1])B(0x688d55,b.x+s*24,-.04,b.z+j*24,40,.19,40).castShadow=false
  }
+ emit.color.multiplyScalar(2.25);
  const words=['OCEANA','PAPAYA','MOTEL   LUNA','CORAL  CLUB','WAVE  FM','DOCK  8','RADIO   97.4','CINEMA','GAS   24','BLISS','DINER','MIEL','SPORT','HOTEL  SOL','MOJO'];
  const labels=Object.fromEntries(words.map((s,i)=>[s,label(s,i%2?'#ff5895':'#49eaf9')]));
  const mats=['glass','deco','port'].map((s,i)=>{
@@ -161,7 +157,7 @@ export function city(scene){
   m.onBeforeCompile=shader=>{
   shader.uniforms.twilight=twilight;shader.fragmentShader='uniform float twilight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
    float windowLight=smoothstep(.075,.4,diffuseColor.r-diffuseColor.b);
-   outgoingLight+=vec3(1.,.53,.23)*windowLight*twilight*.87;
+   outgoingLight+=vec3(.87,.53,.26)*windowLight*(.36+.53*twilight);
    #include <opaque_fragment>
   `);shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
    #ifdef USE_INSTANCING
@@ -170,8 +166,9 @@ export function city(scene){
    #endif`)};
   return m
  });
+ store.emissiveMap=store.map;store.emissive.set(0x78aefb);store.emissiveIntensity=.78;
  for(let b of houses){
-  const {x,z,w,d,h,face:f,style:s}=b,glass=s==='glass',port=s==='port',accent=pick([0xff7495,0xffc770,0x78ffff,0xff8468]),paint=glass?pick([0xc6eaff,0xffc7dd,0xb7bbdc]):pick([0xffdbbf,0xffefeb,0xbef4e8,0xffaaa3,0xf4d3fa,0xffefcb]),side=x+f*w*.5;
+  const {x,z,w,d,h,face:f,style:s}=b,glass=s==='glass',port=s==='port',accent=pick([0xff1268,0xff8030,0x04eaff,0x884bff]),paint=glass?pick([0xc6eaff,0xffc7dd,0xb7bbdc]):pick([0x6e6f89,0x99bbcd,0x849bc2,0xa689a7,0x8c90b5,0x727691]),side=x+f*w*.5;
   tint(box(src,mats[glass?0:port?2:1],x,(h+4)/2,z,w,h-4,d),paint);
   B(0x403244,x,2,z,w-.32,4,d-.32);
   B(paint,x,h+.24,z,w+.55,.48,d+.55);
@@ -286,15 +283,21 @@ export function city(scene){
    const stripe=L(0xffb45f,p.x+(xdir?j:0),1.22+j*.224,p.z+(xdir?0:-j),xdir?.28:6,.04,xdir?6:.28);stripe.rotation.copy(ramp.rotation)
   }
  }
- batch(scene,src);
+ const animate=districtLights(scene,src,B,L,mats);
+ // Group palms into groves so offscreen trees are culled before drawing.
+ const groves=group();
+ const fronds=src.children.filter(o=>o.geometry===geo||o.geometry===trunk);
+ src.children=src.children.filter(o=>o.geometry!==geo&&o.geometry!==trunk);
+ for(const o of fronds){o.parent=null;groves.add(o)}
+ batch(scene,groves,174);batch(scene,src);
  let lastX=-1000,lastZ=-1000;
  return (cam,t,p,dusk)=>{
-  twilight.value=dusk;
+  animate(t);twilight.value=dusk;
   sky(cam,t,dusk);
-  scene.fog.color.set(0xf2afaa).lerp(rgb(0x59407d),dusk);
-  ambient.color.set(0xffefff).lerp(rgb(0x9798ff),dusk);ambient.groundColor.set(0xe2a7c0).lerp(rgb(0xf67b9a),dusk);
-  ambient.intensity=1.72-.47*dusk;sun.intensity=2.7-2.23*dusk;
-  sun.color.set(0xffddaa).lerp(rgb(0xff9488),dusk);
+  scene.fog.color.set(0x9a587a).lerp(rgb(0x174468),dusk);
+  ambient.color.set(0x7dc5ff).lerp(rgb(0x5aceff),dusk);ambient.groundColor.set(0xfe5589).lerp(rgb(0xe045a7),dusk);
+  ambient.intensity=1.19-.23*dusk;sun.intensity=1.57-1.04*dusk;
+  sun.color.set(0xff9555).lerp(rgb(0x459aff),dusk);
   if(Math.hypot(p.x-lastX,p.z-lastZ)>12){
    lastX=p.x;lastZ=p.z;sun.position.set(p.x-62,105,p.z-145);sun.target.position.set(p.x,0,p.z);sun.shadow.needsUpdate=true
   }

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Южный эфир • Игры Кирилла</title>
-<link rel="preload" href="sunset.webp" as="image">
-<link rel="stylesheet" href="style.css"></head>
+<link rel="preload" href="neon.webp" as="image">
+<link rel="stylesheet" href="style.css?v=9"><script type="importmap">{"imports":{"./shape.js":"./shape.js?v=9","./city.js":"./city.js?v=9","./view.js":"./view.js?v=9","./models.js":"./models.js?v=9","./map.js":"./map.js?v=9"}}</script></head>
 <body>
 <canvas id="city"></canvas>
 <div id="hud" hidden>
@@ -27,7 +27,7 @@
  <div class="lockup">
  <div class="freq"><svg viewBox="0 0 42 20" stroke-width="2.5"><path d="M2 8v4M8 5v10M14 1v18M20 6v8M26 3v14M32 7v6M38 9v2"/></svg> СОЛЬ-БЕЙ <span>•</span> 97.4 FM</div>
  <h1>ЮЖНЫЙ<br><span>ЭФИР</span></h1>
- <svg id="stripe" viewBox="0 0 380 36" fill="currentColor" stroke="none"><path d="M1 26Q146 1 370 3L336 6L374 6L305 11Q131 17 28 35L44 29L9 34L22 28Z"/></svg>
+ <svg id="stripe" viewBox="0 0 380 36" fill="currentColor" stroke="none"><path d="M1 9H268L256 19H1ZM272 9H284L272 19H260ZM288 9H300L288 19H276ZM304 9H316L304 19H292Z M1 24H118V26H1Z M275 24H340V26H275Z"/></svg>
  </div>
  <nav>
  <button id="story" class="cta"><svg viewBox="0 0 24 24" stroke="none" fill="currentColor"><path d="M5 3L21 12L5 21Z"/></svg><span>Начать сюжет</span></button>
@@ -39,5 +39,5 @@
 </section>
 <div id="loading" hidden><div class="wheel"></div><b>Загружаем Соль-Бей…</b></div>
 <section id="overlay" hidden><div id="panel"></div></section>
-<script type="module" src="game.js"></script>
+<script type="module" src="game.js?v=9"></script>
 </body></html>

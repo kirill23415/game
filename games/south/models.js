@@ -7,12 +7,17 @@ const glowMap=texture(128,128,c=>{const g=c.createRadialGradient(64,64,1,64,64,6
 export function glow(root,c,x,y,z,w,h=w){
  const s=new T.Sprite(new T.SpriteMaterial({color:c,map:glowMap,blending:T.AdditiveBlending,transparent:true,depthWrite:false}));s.position.set(x,y,z);s.scale.set(w,h,1);root.add(s);return s
 }
-const metal=lit(0xa8a8b9),black=lit(0x141222),rubber=lit(0x1f1a26),ivory=lit(0xffecd1),white=flat(0xffebbb);
+const metal=lit(0xa8a8b9),black=lit(0x141222),rubber=lit(0x1f1a26),ivory=lit(0xffecd1),white=flat(rgb(0xcaffff).multiplyScalar(4.6));
+const cold=flat(rgb(0x00edff).multiplyScalar(2.45)),red=flat(rgb(0xff113c).multiplyScalar(2.75)),warm=flat(rgb(0xff7526).multiplyScalar(3.1));
 const mirror=texture(512,256,(c,w,h)=>{
- const g=c.createLinearGradient(0,0,0,h);['#3d3d74','#cb7491','#ffeab9','#362c4d','#121523'].forEach((a,i)=>g.addColorStop([0,.37,.51,.55,1][i],a));c.fillStyle=g;c.fillRect(0,0,w,h);
- for(let i=0;i<w;i+=10){const n=29*rnd();c.fillStyle='#312847';c.fillRect(i,138-n,10,4+n);c.fillStyle='#efae89';c.fillRect(i+2,140-n,3,5)}
+ const g=c.createLinearGradient(0,0,0,h);['#121535','#475684','#dd467b','#15243f','#030419'].forEach((a,i)=>g.addColorStop([0,.37,.51,.55,1][i],a));c.fillStyle=g;c.fillRect(0,0,w,h);
+ for(let i=0;i<w;i+=10){const n=43*rnd();c.fillStyle='#191831';c.fillRect(i,138-n,10,4+n);
+  c.fillStyle=['#ff286e','#08f8ff','#ffaa52','#7742ff'][Math.floor(rnd()*4)];
+  c.fillRect(i+2,139-n,1.4,n*.84);c.fillRect(i,139-n,10,1.35);
+  for(let k=0;k<6;k++)if(rnd()<.57)c.fillRect(i+5,142-n+k*5,3,2)
+ }
 });mirror.mapping=T.EquirectangularReflectionMapping;
-const paint=(color,reflectivity=.38)=>new T.MeshPhongMaterial({color,specular:0xffc9b0,shininess:47,envMap:mirror,combine:T.MixOperation,reflectivity});
+const paint=(color,reflectivity=.38)=>new T.MeshPhongMaterial({color,specular:0x97ebff,shininess:86,envMap:mirror,combine:T.MixOperation,reflectivity});
 const glass=paint(0x0d1020,.61);
 // Adjacent chamfered sections form the continuous sheet metal and cabin.
 function shell(root,mat,sections){
@@ -33,8 +38,13 @@ for(let i=0;i<6;i++)box(wheelBase,metal,0,0,0,.292,.46,.034).rotation.x=i*pi/6;
 bake(wheelBase);
 const plateMat=lit(0xffffff,{map:texture(256,80,(c,w,h)=>{c.fillStyle='#fff4cf';c.fillRect(0,0,w,h);c.fillStyle='#d3435a';c.font='bold 19px Arial';c.textAlign='center';c.fillText('SOL   BAY',128,20);c.fillStyle='#261637';c.font='bold 54px Arial';c.fillText('FM  974',128,68)})});
 const templates=new Map();
+const mistMat=flat(0x92e8ff,{transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+ map:texture(128,256,(c,w,h)=>{
+  for(let i=0;i<h;i++){const a=1-i/h; c.fillStyle='rgba(255,255,255,'+(.091*a*a)+')';c.fillRect(0,i,w,1)}
+ })});
+const beamShape=new T.CylinderGeometry(.114,1.4,8.2,15,1,true);
 function frame(color,style){
- let b=group(),suv=style==='suv',cop=style==='patrol',sport=!suv&&!cop,m=paint(color,.22),trim=cop?ivory:m;
+ let b=group(),suv=style==='suv',cop=style==='patrol',sport=!suv&&!cop,m=paint(color,.30),trim=cop?ivory:m;
  const h=suv?1.84:sport?1.35:1.52,k=suv?1.95:sport?1.42:1.34,belt=suv?1.08:.91;
  shell(b,m,[[-2.46,.89,.25,.72],[-2.24,1.025,.21,suv?1:.79],[-1.34,1.055,.21,belt],[-.7,1.02,.21,belt],[1.3,1.065,.21,belt+.06],[2.19,1.045,.23,belt+.06],[2.39,.96,.27,belt]]);
  shell(b,glass,[[-1.12,.948,belt-.05,belt+.06,.025],[-.39,.815,belt-.05,h-.032,.04],[suv?1.7:.76,.82,belt-.04,h-.025,.04],[k,.958,belt-.05,belt+.12,.02]]);
@@ -60,7 +70,7 @@ function frame(color,style){
    }
    box(b,white,j*.632+i*.116,.576,-2.484,.198,.14,.024)
   }
-  box(b,flat(0xff361a),j*.73,.69,2.425,.35,.158,.04);
+  box(b,red,j*.73,.69,2.425,.35,.158,.04);
   box(b,flat(0xffad59),j*.883,.705,2.449,.066,.128,.02);
   for(let i=-1;i<=1;i++)box(b,black,j*.73,.69+i*.055,2.45,.33,.014,.009);
   rod(b,metal,[j*.71,.239,2.19],[j*.71,.239,2.47],.077);
@@ -68,7 +78,24 @@ function frame(color,style){
   if(sport)box(b,black,j*.73,1.01,2,.071,.18,.21);
   if(suv)box(b,metal,j*.678,h+.07,.59,.063,.08,2)
  }
- if(sport)box(b,m,0,1.12,2,2.06,.078,.29);
+ if(sport){
+  box(b,black,0,1.12,2,2.1,.068,.33);box(b,m,0,1.165,2,2.1,.029,.32);
+  box(b,red,0,1.115,2.17,1.68,.021,.016);
+  box(b,black,0,.831,2.406,1.81,.069,.071);
+  box(b,red,0,.835,2.449,1.8,.028,.024);
+  box(b,black,0,.237,2.341,1.23,.13,.185);
+  for(let i=-3;i<=3;i++)box(b,metal,i*.175,.22,2.38,.021,.13,.17).rotation.x=-.26;
+  for(let j of [-1,1]){
+   box(b,cold,j*.981,.25,0,.027,.026,2.35);
+   box(b,black,j*.91,1.164,2,.053,.115,.39);
+   box(b,metal,j*.914,1.201,2,.059,.021,.37);
+   box(b,black,j*.44,.67,2.44,.239,.14,.03);
+   for(let i=0;i<4;i++)box(b,red,j*(.344+i*.057),.67,2.463,.022,.117,.013).rotation.z=-.22*j;
+   rod(b,cold,[j*.71,.239,2.475],[j*.71,.239,2.488],.044);
+   box(b,black,j*.37,1.401,.19,.032,.009,1.17)
+  }
+  for(let i=0;i<4;i++)box(b,black,0,1.26-i*.054,.904+i*.103,1.57,.03,.064)
+ }
  if(cop){box(b,black,0,h+.09,0,1.45,.122,.34);for(let j of [-1,1])box(b,flat(j===1?0xff3033:0x608bff),j*.37,h+.16,0,.67,.133,.3)}
  bake(b);face(b,plateMat,0,.662,2.425,.538,.18);
  return b
@@ -76,11 +103,14 @@ function frame(color,style){
 export function car(parent,c){
  const root=group(parent),body=group(root),key=c.color+c.type;
  if(!templates.has(key))templates.set(key,frame(c.color,c.type));
- body.add(templates.get(key).clone());const shadow=blob(root,3.4,6.35);
+ body.add(templates.get(key).clone());const shadow=blob(root,3.86,7.2);
  const wheels=[],lights=[],beacons=[];
  for(let i of [-1,1]){
   for(let j of [-1,1]){const w=group(body,i*.973,.4,j*1.52);w.add(wheelBase.clone());wheels.push(w)}
-  lights.push(glow(body,0xff2a19,i*.72,.69,2.52,1.18,.68));lights.push(glow(body,0xffdaa8,i*.65,.63,-2.54,1.45,.74));
+  lights.push(glow(body,0xff0f32,i*.72,.69,2.52,1.62,.95));lights.push(glow(body,0xacf4ff,i*.65,.63,-2.54,2.2,.99));
+  if(c.ai||c.type==='patrol'||c.color===0xe52c38||c.color===0x181c2c){
+   const fog=mesh(body,beamShape,mistMat,.65*i,.57,-6.61);fog.rotation.x=pi/2;fog.castShadow=false;fog.userData.omitMirror=true
+  }
   if(c.type==='patrol')beacons.push(glow(body,i>0?0xff1233:0x187aff,i*.44,1.75,0,3.9,2));
  }
  let roll=0;
@@ -92,7 +122,7 @@ export function car(parent,c){
   beacons.forEach((l,i)=>l.visible=Math.sin(16*t)*(i?1:-1)>.07);
   roll-=c.v*dt/.37;
   wheels.forEach((o,i)=>{o.visible=true;o.rotation.y=i%2?0:-(c.steer||0)*.34;o.children[0].rotation.x=roll});
-  lights.forEach((l,i)=>l.material.opacity=i%2?.46:c.brake?1:.4)
+  lights.forEach((l,i)=>l.material.opacity=i%2?.82:c.brake?1.85:.86)
  }
 }
 export function actor(parent,id){
@@ -128,6 +158,18 @@ export function actor(parent,id){
    oval(torso,black,Math.sin(a)*r,h,Math.cos(a)*r*.68,.021,.036,.013).rotation.z=a
   }
  }
+ if(id<2){
+  const band=maya?cold:warm;
+  for(let j of [-1,1]){
+   rod(torso,band,[j*.052,.542,.083],[j*.173,.476,.081],.011);
+   rod(torso,black,[j*.16,.497,.088],[j*.094,.36,.111],.024);
+   rod(torso,band,[j*.155,.489,.105],[j*.096,.36,.129],.008);
+   rod(torso,band,[j*.108,.731,.01],[j*.116,.689,-.047],.006);
+  }
+  box(torso,black,0,.305,.129,.202,.155,.03);
+  for(let i=0;i<7;i++)box(torso,band,(i-3)*.022,.304,.15,.011,.043+.066*Math.abs(Math.cos(i*2)),.009);
+  taper(torso,band,.048,.061,.17,.169);
+ }
  bake(torso);
  const limbs=[];
  for(let j of [-1,1]){
@@ -139,6 +181,13 @@ export function actor(parent,id){
   else for(let k=0;k<4;k++)box(arm,k%2?ivory:black,j*.074,-.075-k*.049,0,.017,.048,.072);
   oval(hand,niko?skin:jacket,0,0,0,.064,.067,.062);rod(hand,niko?skin:jacket,[0,0,0],[0,-.236,0],niko?.051:.068,.042);oval(hand,skin,0,-.284,0,.044,.084,.052);
   if(id<2)rod(hand,black,[0,-.205,0],[0,-.234,0],.049);
+  if(id<2){
+   const band=maya?cold:warm;
+   rod(hand,band,[0,-.185,0],[0,-.195,0],.052);
+   box(shin,band,0,-.422,.078,.095,.013,.015);
+   box(leg,black,j*.078,-.215,.015,.052,.19,.123);
+   box(leg,band,j*.078,-.158,.083,.046,.013,.008)
+  }
   for(let s of [leg,shin,arm,hand])bake(s);
   leg.position.set(.096*j,-.05,0);arm.position.set(.221*j,.462,0);arm.rotation.z=.13*j;shin.position.y=-.41;hand.position.y=-.3;
   hips.add(arm,leg);arm.add(hand);leg.add(shin);limbs.push({leg,shin,arm,hand,j})
