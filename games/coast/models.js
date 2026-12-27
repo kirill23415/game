@@ -1,3 +1,4 @@
+import {belt} from './road.js';
 import {T,V,pi,texture,group,mesh,box,face,rod,oval,bake,lit,flat,wheel,rgb} from '../south/shape.js';
 import {clamp,rng} from '../south/world.js';
 const tau=2*pi, rnd=rng(71);
@@ -20,11 +21,12 @@ const mirror=texture(512,256,(c,w,h)=>{
 const paint=(color,reflectivity=.38)=>new T.MeshPhongMaterial({color,specular:0x97ebff,shininess:86,envMap:mirror,combine:T.MixOperation,reflectivity});
 const glass=paint(0x0d1020,.61);
 // Adjacent chamfered sections form the continuous sheet metal and cabin.
-function shell(root,mat,sections){
+function shell(root,mat,sections,sideWindow=false){
  const coords=[];
  const verts=sections.map(([z,w,l,h,k=.06])=>[
  [-w+k,l,z],[-w,l+k,z],[-w,h-k,z],[-w+k,h,z],[w-k,h,z],[w,h-k,z],[w,l+k,z],[w-k,l,z]]);
  for(let k=1;k<verts.length;k++)for(let i=0;i<8;i++){
+  if(sideWindow&&k===2&&i===1)continue;
   let a=verts[k-1],b=verts[k],j=(i+1)%8;
   coords.push(...a[i],...b[i],...a[j],...b[i],...b[j],...a[j])
  }
@@ -47,7 +49,13 @@ function frame(color,style){
  let b=group(),suv=style==='suv',cop=style==='patrol',sport=!suv&&!cop,m=paint(color,.30),trim=cop?ivory:m;
  const h=suv?1.84:sport?1.35:1.52,k=suv?1.95:sport?1.42:1.34,belt=suv?1.08:.91;
  shell(b,m,[[-2.46,.89,.25,.72],[-2.24,1.025,.21,suv?1:.79],[-1.34,1.055,.21,belt],[-.7,1.02,.21,belt],[1.3,1.065,.21,belt+.06],[2.19,1.045,.23,belt+.06],[2.39,.96,.27,belt]]);
- shell(b,glass,[[-1.12,.948,belt-.05,belt+.06,.025],[-.39,.815,belt-.05,h-.032,.04],[suv?1.7:.76,.82,belt-.04,h-.025,.04],[k,.958,belt-.05,belt+.12,.02]]);
+ shell(b,glass,[[-1.12,.948,belt-.05,belt+.06,.025],[-.39,.815,belt-.05,h-.032,.04],[.45,.818,belt-.045,h-.03,.04],[suv?1.7:.76,.82,belt-.04,h-.025,.04],[k,.958,belt-.05,belt+.12,.02]],true);
+ box(b,black,-.246,(belt+h)/2,.032,.06,h-belt,.88);
+ box(b,black,-.56,(belt+h)/2,.429,.67,h-belt,.049);
+ box(b,black,-.55,belt-.018,0,.71,.08,.96);
+ box(b,black,-.895,belt+.019,0,.199,.046,.9);
+ box(b,metal,-.99,belt+.026,.035,.026,.02,.91);
+ box(b,black,-.82,(h+belt)*.5,-.388,.05,h-belt,.045);
  box(b,m,0,h-.02,suv?.66:.19,1.68,.08,suv?2.16:1.22);
  box(b,black,0,.5,-2.456,1.78,.25,.045);
  box(b,black,0,.35,2.37,1.96,.185,.11);
@@ -110,6 +118,13 @@ export function car(parent,c){
  if(!templates.has(key))templates.set(key,frame(c.color,c.type));
  body.add(templates.get(key).clone());const shadow=blob(root,3.86,7.2);
  const wheels=[],lights=[],beacons=[];
+ const bottom=belt(c),top=c.type==='suv'?1.84:c.type==='sport'?1.35:1.52;
+ const pane=group(body,-.824,bottom+.027,.036);
+ const height=top-bottom-.074;
+ box(pane,glass,0,height*.5,0,.018,height,.829);
+ box(pane,metal,-.012,height,.0,.015,.013,.837);
+ const reflection=flat(0x99cee6,{transparent:true,opacity:.38});
+ box(pane,reflection,-.013,height*.84,.05,.008,.019,.61);
  for(let i of [-1,1]){
   for(let j of [-1,1]){const w=group(body,i*.973,.4,j*1.52);w.add(wheelBase.clone());wheels.push(w)}
   lights.push(glow(body,0xff0f32,i*.72,.69,2.52,1.62,.95));lights.push(glow(body,0xacf4ff,i*.65,.63,-2.54,2.2,.99));
@@ -119,16 +134,28 @@ export function car(parent,c){
   if(c.type==='patrol')beacons.push(glow(body,i>0?0xff1233:0x187aff,i*.44,1.75,0,3.9,2));
  }
  let roll=0;
- return (t,dt,near,current)=>{
+ const render=(t,dt,near,current)=>{
   c=current;
   root.visible=near&&c.active;if(!root.visible)return;
   root.position.set(c.x,0,c.z);root.rotation.y=-c.a;
   body.position.y=c.y||0;body.rotation.z=-(c.tilt||0);body.rotation.x=c.pitch||0;shadow.visible=!c.y;
+  pane.scale.y=1-(c.glass||0);pane.visible=pane.scale.y>.018;
+  if(c.broken){
+   const f=c.flat;
+   body.position.y-=.032*(f[0]+f[1]+f[2]+f[3]);
+   body.rotation.z+=.04*(f[0]+f[1]-f[2]-f[3]);
+   body.rotation.x+=.025*(f[1]+f[3]-f[0]-f[2])
+  }
   beacons.forEach((l,i)=>l.visible=Math.sin(16*t)*(i?1:-1)>.07);
   roll-=c.v*dt/.37;
-  wheels.forEach((o,i)=>{o.visible=true;o.rotation.y=i%2?0:-(c.steer||0)*.34;o.children[0].rotation.x=roll});
+  wheels.forEach((o,i)=>{o.visible=true;o.rotation.y=i%2?0:-(c.steer||0)*.34;const flatness=c.flat[i];
+   const compressed=1-flatness*.31;
+   o.scale.set(1+.11*flatness,compressed,compressed);
+   o.position.y=.4-.117*flatness-(body.position.y-c.y)-o.position.x*(body.rotation.z+(c.tilt||0))+o.position.z*(body.rotation.x-(c.pitch||0));
+   o.children[0].rotation.x=roll});
   lights.forEach((l,i)=>l.material.opacity=i%2?.82:c.brake?1.85:.86)
- }
+ };
+ render.mount={body};return render
 }
 export function actor(parent,id){
  const root=group(parent),hips=group(root),torso=group(hips),niko=id===0,maya=id===1,cop=id===21,gang=id===22;
@@ -179,7 +206,10 @@ export function actor(parent,id){
    taper(torso,jacket,.786,.852,.129,.122,.0,1.03)
   }
  }
- bake(torso);
+ const head=group();
+ for(const m of [...torso.children])if(m.position.y>.62)head.add(m);
+ bake(head);for(const part of head.children)part.position.y-=.602;
+ bake(torso);torso.add(head);head.position.y=.602;
  const limbs=[];
  for(let j of [-1,1]){
   const leg=group(),shin=group(),arm=group(),hand=group();
@@ -204,10 +234,22 @@ export function actor(parent,id){
  let phase=0;
  return (p,t,dt,visible,mount)=>{
   root.visible=visible;if(!visible)return;
-  shadow.visible=!mount;
+  shadow.visible=!mount;head.rotation.set(0,0,0);
   const armament=p.armed||0,aimed=p.raised||gang||cop;
-  armory.forEach((o,i)=>o.visible=!mount&&i===armament-1);
-  if(mount){seated(root,hips,torso,limbs,p,mount);return}
+  armory.forEach((o,i)=>o.visible=i===armament-1);
+  if(mount){
+   if(mount.body)driverPose(root,hips,torso,limbs,p,mount);
+   else seated(root,hips,torso,limbs,p,mount);
+   const gun=armory[armament-1];
+   if(gun){
+    const yaw=Math.atan2(Math.sin(p.aimYaw-p.a),Math.cos(p.aimYaw-p.a));
+    head.rotation.set(-.42*p.aimPitch,-clamp(yaw,-1.48,1.48)*p.lean,-.65*torso.rotation.z,'ZYX');
+    shootingPose(root,hips,torso,limbs,p,gun,!!mount.body)
+   }
+   return
+  }
+  for(const part of limbs)part.leg.visible=true;
+  root.scale.setScalar(1);
   root.position.set(p.x,p.y||0,p.z);root.rotation.set(0,-p.a,0);hips.position.set(0,0,0);
   torso.rotation.set(0,0,0);
   const w=Math.min(1,p.v/5.5),run=Math.min(p.v/2,1);
@@ -260,10 +302,10 @@ function seated(root,hips,torso,limbs,c,mount){
  root.position.setFromMatrixPosition(hull.matrixWorld);
  hull.getWorldQuaternion(root.quaternion);
  const crouch=.32+clamp(c.v/53,0,1)*.16-c.lift*.125;
- hips.position.set(0,.914,.092);hips.rotation.set(0,0,0);
+ root.scale.setScalar(1);hips.position.set(0,.914,.092);hips.rotation.set(0,0,0);
  torso.rotation.set(-crouch,0,-c.tilt*.17);
  for(const {leg,shin,arm,hand,j} of limbs){
-  const shoulder=V(j*.207,.455,0).applyQuaternion(torso.quaternion);
+  leg.visible=true;const shoulder=V(j*.207,.455,0).applyQuaternion(torso.quaternion);
   const grip=V(j*.314,1.03,0).applyQuaternion(front.quaternion).add(front.position).sub(hips.position);
   reach(arm,hand,shoulder,grip,V(j*.76,-1,.46),.3,.284);
   const foot=V(j*.245,.406,.12).sub(hips.position);
@@ -271,6 +313,41 @@ function seated(root,hips,torso,limbs,c,mount){
  }
 }
 
+function driverPose(root,hips,torso,limbs,c,{body}){
+ const t=c.lean||0,base=belt(c);
+ body.updateWorldMatrix(true,false);root.position.setFromMatrixPosition(body.matrixWorld);body.getWorldQuaternion(root.quaternion);
+ root.scale.setScalar(.94);
+ const rise=clamp((t-.5)*2,0,1);
+ // First tuck below the roof edge, then brace against the door and straighten.
+ hips.position.set(-.55-.32*t,base-.46+.24*t+.22*rise,.1);
+ hips.rotation.set(0,0,0);torso.rotation.set(-.07,0,.06+.98*t-.25*rise);
+ for(const {leg,arm,hand,j} of limbs){
+  leg.visible=false;
+  const shoulder=V(j*.207,.455,0).applyQuaternion(torso.quaternion);
+  const target=V(j*.16,.34,-.4);
+  if(j>0)target.lerp(V(.19,.18,-.05),t);
+  else target.lerp(V(-.43,.47,-.19),t);
+  reach(arm,hand,shoulder,target,V(-.34,-.95,.5),.3,.284)
+ }
+}
+function shootingPose(root,hips,torso,limbs,c,gun,car){
+ const yaw=c.aimYaw||0,angle=(c.aimPitch||0)-(c.kick||0)*1.74;
+ const aim=new T.Quaternion().setFromEuler(new T.Euler(c.loading?-.68:-angle,-yaw,c.loading?-.44:0,'YXZ'));
+ const inv=root.quaternion.clone().multiply(hips.quaternion).invert();
+ gun.quaternion.copy(inv.multiply(aim));
+ const direction=V(0,0,-1).applyQuaternion(gun.quaternion);
+ const side=car||Math.sin(yaw-c.a)<-.24?-1:1,arm=limbs.find(o=>o.j===side);
+ const start=V(side*.207,.455,0).applyQuaternion(torso.quaternion);
+ const forward=c.loading?.3:car?.436:.533;
+ const target=start.clone().addScaledVector(direction,forward);
+ target.y+=c.loading?-.11:car?.244:.054;
+ if(car&&direction.x>.08)target.y+=direction.x*.14;
+ target.x+=side*.05;
+ const t=clamp((c.lean-.05)*1.32,0,1);
+ const location=V(side*.31,.266,-.206).lerp(target,t);
+ gun.position.copy(location);
+ reach(arm.arm,arm.hand,start,location,V(.63*side,-1,.31),.3,.284)
+}
 function buildWeapons(parent){
  return [1,2,3,4].map(i=>{
   const gun=group(),body=i===2?metal:black;

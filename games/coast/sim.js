@@ -1,3 +1,5 @@
+import {newTyres,land,slip,sheltered,updateSparks} from './road.js';
+import {driveBy,stopFiring} from './driveby.js';
 import {isBike,populate,settle,ridePlayer,rideTraffic,takeBike,ownerStep} from '../south/bikes.js';
 import {point,rng,dist,clamp,sight,resolve,route,nearX,nearZ,ramps,xs,zs,barrier} from '../south/world.js';
 
@@ -17,6 +19,7 @@ export function create(on,data={}){
  const rand=rng(918),pick=a=>a[Math.floor(rand()*a.length)];
  const load=i=>({in:guns[i].mag,left:guns[i].ammo});
  let g={dusk:data.dusk||0,on,hero:data.hero||0,time:0,money:data.money??1250,foot:person(426.5,294),ride:null,cars:[],peds:[],cops:[],heat:0,out:0,caught:0,goal:null,got:data.got||[],cool:0,hit:0,station:data.station??0,gun:data.gun||0,armed:true,hp:100,armor:data.armor||0,pack:data.pack||[load(0)],best:data.best||{},race:null,dead:0,assist:false,street:0};
+ g.sparks=[];stopFiring(g);
  const pos=()=>g.ride||g.foot,note=s=>on('note',s);
  const save=()=>on('save',{money:g.money,hero:g.hero,pack:g.pack,gun:g.gun,got:g.got,armor:g.armor,best:g.best,dusk:g.dusk,station:g.station});
  function award(n){g.money+=n;save()}
@@ -58,24 +61,26 @@ export function create(on,data={}){
  g.bikes[0].owner=null;g.bikes[0].owned=true;
  const fleet=[g.cars[0],g.bikes[0],g.cars[1]];
  g.boat=vehicle(481,313,0,0xff6c29,'boat');g.boat.owned=true;
- function clearHeat(){g.heat=g.caught=g.out=g.grace=0;for(const c of g.cops){c.active=false;c.officer.active=false}}
+ for(const c of [...g.cars,...g.cops]){newTyres(c);c.heading=c.a}
+ 
+ function clearHeat(){g.heat=g.caught=g.out=g.grace=0;g.hidden=g.cover=false;g.lastSeen=null;for(const c of g.cops){c.active=false;c.officer.active=false}}
  function dispatch(i){
   const p=pos(),c=g.cops[i],delta=(i%2?-1:1)*(46+11*i);
   let x=nearX(p.x)+3,z=p.z+delta;
   if(abs(z)>365)z=p.z-delta;
   if(i%2){x=p.x+delta;z=nearZ(p.z)+3;if(abs(x)>425)x=p.x-delta}
-  Object.assign(c,{x,z,a:Math.atan2(p.x-x,z-p.z),v:14,life:100,active:true});
+  newTyres(c);Object.assign(c,{x,z,a:Math.atan2(p.x-x,z-p.z),v:14,life:100,active:true});
   resolve(c,1.46);Object.assign(c.officer,{active:false,hp:100,next:1.65})
  }
  function crime(n){
   n=clamp(n,1,5);
   for(let i=g.heat;i<n;i++)dispatch(i);
   if(n>g.heat){on('siren');g.grace=g.ride?3:5}
-  g.heat=Math.max(n,g.heat);g.out=0
+  g.heat=Math.max(n,g.heat);g.out=0;g.lastSeen=point(pos().x,pos().z)
  }
  function leave(){
   const c=g.ride;if(!c)return;
-  c.v=c.y=c.vy=c.pitch=c.slide=0;c.brake=false;settle(c);g.ride=null
+  stopFiring(g);c.v=c.y=c.vy=c.pitch=c.slide=c.skid=0;c.sparking=false;c.brake=false;settle(c);g.ride=null
  }
  function fail(s){
   if(g.dead)return;
@@ -107,6 +112,7 @@ export function create(on,data={}){
   if(isBike(c))takeBike(c,g);
   if(!c.owned)crime(1);
   c.owned=true;c.ai=false;g.ride=c;g.last=c;g.reloading=0;
+  stopFiring(g);c.driver=land(c);
   on('camera',c.a);on(isBike(c)?'ignition':'door')
  }
  function transfer(){
@@ -151,7 +157,7 @@ export function create(on,data={}){
    for(let j=0;j<8&&g.cars.some(o=>o!==c&&dist(o,{x,z})<5);j++){x+=sin(a)*6;z-=cos(a)*6}
   }
   Object.assign(c,{x,z,a,owned:true,ai:false,life:100,active:true,v:0,y:0,vy:0,steer:0,slide:0,tilt:0,pitch:0});
-  settle(c);if(i!==3)resolve(c,1.85);board(c);g.goal=null;return true
+  newTyres(c);settle(c);if(i!==3)resolve(c,1.85);board(c);g.goal=null;return true
  }
  function travel(id){
   if(!available())return false;
@@ -184,7 +190,7 @@ export function create(on,data={}){
   if(k==='KeyF')transfer();
   if(k==='KeyE')service();
   if(k==='KeyR'){
-   if(!g.ride)g.battle.reload();
+   if(!g.ride||land(g.ride)&&(g.focus||g.aim||g.pack[g.gun].in===0))g.battle.reload();
    else if(available()){const c=g.ride;c.v=c.y=c.vy=c.slide=c.pitch=0;settle(c);on('camera',c.a);note('Остановка')}
   }
   if(k==='KeyT')crime(g.heat+1);
@@ -194,7 +200,7 @@ export function create(on,data={}){
   if(/^Digit[0-4]$/.test(k))g.battle.equip(+k[5]-1);
   if(k==='Space'&&!g.ride&&g.foot.y<=0){g.foot.vy=5.45;on('jump')}
  }
- function repair(){if(!g.ride)return false;return buy(180,()=>{g.ride.life=100;g.ride.boost=60})}
+ function repair(){if(!g.ride)return false;return buy(180,()=>{g.ride.life=100;g.ride.boost=60;newTyres(g.ride);g.ride.slide=0})}
  function medic(){return buy(100,()=>g.hp=100)}
  function sail(c,keys,dt){
   const dir=+keys.has('KeyD')-keys.has('KeyA'),gas=keys.has('KeyW'),brake=keys.has('KeyS'),turbo=keys.has('ShiftLeft')||keys.has('ShiftRight');
@@ -228,6 +234,7 @@ export function create(on,data={}){
    c.slide=smooth(c.slide,drift?-c.steer*c.v*.63:-c.steer*c.v*.066,drift?6:4,dt)
   }
   }
+  slip(g,c,dt,true);
   c.x+=(sin(c.a)*c.v+cos(c.a)*c.slide)*dt;c.z+=(-cos(c.a)*c.v+sin(c.a)*c.slide)*dt;
   if(resolve(c,bike?.9:1.88)){
    if(speed>6)crash(c,speed*.46);
@@ -263,10 +270,19 @@ export function create(on,data={}){
 
  function traffic(dt,p){
   for(let c of g.cars){
-   if(!c.active){if(c.repairAt<g.time&&dist(c,p)>20){c.active=true;c.life=100}continue}
-   if(c.ai&&isBike(c))rideTraffic(c,p,!g.ride,dt);
+   if(!c.active){if(c.repairAt<g.time&&dist(c,p)>20){c.active=true;c.life=100;newTyres(c)}continue}
+   if(c.broken&&c!==p){
+    slip(g,c,dt);
+    if(c.ai)resolve(c,isBike(c)?.89:1.45)
+   }
+   if(c.ai&&isBike(c)){
+    if(c.broken){
+     const cruise=c.cruise;c.cruise*=.43;
+     const angle=c.a;c.a=c.heading;rideTraffic(c,p,!g.ride,dt);c.a=angle;c.cruise=cruise
+    }else rideTraffic(c,p,!g.ride,dt)
+   }
    else if(c.ai){
-    c.v=smooth(c.v,c.cruise,1,dt);c.x+=sin(c.a)*c.v*dt;c.z-=cos(c.a)*c.v*dt;
+    c.v=smooth(c.v,c.cruise*(c.broken?.54:1),1,dt);c.x+=sin(c.a)*c.v*dt;c.z-=cos(c.a)*c.v*dt;
     if(c.x>437)c.x=-436;if(c.x< -437)c.x=436;if(c.z>375)c.z=-374;if(c.z< -375)c.z=374
    }
    if(c!==p&&dist(c,p)<4.8&&c.active&&p.y<1.2){
@@ -302,34 +318,52 @@ export function create(on,data={}){
  }
  function police(dt,p){
   if(!g.heat)return;
-  let seen=false,close=false;
+  const cover=sheltered(p);
+  let close=false,seen=false;
+  for(const c of g.cops){
+   const h=c.officer;
+   if(c.active&&dist(c,p)<108&&sight(c,p,.04)||h.active&&h.hp>0&&dist(h,p)<68&&sight(h,p,.04)){seen=true;break}
+  }
+  g.cover=cover;
+  g.hidden=cover&&!seen&&g.time-g.lastShot>1.1;
+  if(!g.hidden)g.lastSeen=point(p.x,p.z);
+  const target=g.hidden&&g.lastSeen?g.lastSeen:p;
   for(let i=0;i<g.heat;i++){
    const c=g.cops[i],h=c.officer;
    if(!c.active){
     if(c.repairAt<=g.time&&!boat(p))dispatch(i);
     continue
    }
-   const d=dist(c,p),vis=sight(c,p,1.42),goal=vis?p:route(c,p).slice(1).find(x=>dist(c,x)>5)||p;
+   const gap=dist(c,p);
+   if(!g.hidden&&!boat(p)&&gap>145&&!h.active){dispatch(i);continue}
+   const d=dist(c,target),vis=sight(c,target,1.42),goal=vis?target:route(c,target).slice(1).find(x=>dist(c,x)>5)||target;
    const angle=turn(c.a,Math.atan2(goal.x-c.x,c.z-goal.z));
-   c.a+=clamp(angle,-3*dt,3*dt);c.v=smooth(c.v,Math.min(21+g.heat*3.4,vis?d*.94+3:28)*(1-clamp(abs(angle)*.48,0,.92)),2.4,dt);
-   if(d>4.2&&(!h.active||d>32)){
+   c.a+=clamp(angle,-3*dt,3*dt);
+   const maxSpeed=22+g.heat*3.4+clamp((d-55)*.26,0,22);
+   const pursuit=Math.min(maxSpeed,vis?d*.94+3:28)*(1-clamp(abs(angle)*.48,0,.92));
+   const rolling=d>4.2&&(!h.active||d>32);
+   c.v=smooth(c.v,rolling?pursuit*(c.broken?.56:1):0,2.4,dt);
+   slip(g,c,dt);
+   if(rolling||c.broken&&c.v>.65){
     c.x+=sin(c.a)*c.v*dt;c.z-=cos(c.a)*c.v*dt;if(resolve(c,1.56))c.a+=1.8*dt
    }
-   if(vis&&d<67+g.heat*8||h.active&&h.hp>0&&dist(h,p)<54&&sight(h,p))seen=true;
-   if(d<6&&abs(p.v)<3&&h.hp>0)close=true;
-   if(g.heat>=2&&vis&&d<26&&!h.active&&h.hp>0&&abs(p.v)<12){
+   if(gap<6&&sight(c,p)&&abs(p.v)<3&&h.hp>0)close=true;
+   if(!g.hidden&&g.heat>=2&&vis&&d<26&&!h.active&&h.hp>0&&abs(p.v)<12){
     Object.assign(h,{x:c.x+1.9*cos(c.a),z:c.z+1.9*sin(c.a),active:true,next:1.48});resolve(h,.39);h.base=point(h.x,h.z)
    }
    if(h.active&&dist(p,h)>53)h.active=false;
+   if(g.heat>=2&&land(g.ride)&&!g.hidden&&gap>7&&gap<32&&vis&&!h.active&&g.time>=(g.nextPatrolShot||0)){
+    g.nextPatrolShot=g.time+3.2;g.battle.shootTyre(c,p,.38)
+   }
    if(h.hp<=0&&g.time-h.fall>9){h.hp=100;h.active=false}
   }
   g.grace-=dt;g.caught=close&&g.grace<=0?g.caught+dt:0;
   if(g.caught>4.75){fail('Задержание');return}
-  g.out=seen||g.grace>0?0:g.out+dt;
+  g.out=g.hidden&&!close?g.out+dt:0;
   if(g.out>5){const n=g.heat*125;clearHeat();award(n);note('Ушёл от погони  +'+n+' $');on('pass')}
  }
  function tick(dt,keys,camera){
-  g.time+=dt;g.cool=Math.max(0,g.cool-dt);g.hit=Math.max(0,g.hit-dt);
+  g.time+=dt;updateSparks(g,dt);g.cool=Math.max(0,g.cool-dt);g.hit=Math.max(0,g.hit-dt);
   if(g.dead){
    g.dead=Math.max(0,g.dead-dt);if(!g.dead){g.hp=100;travel(0);g.pack[0]=load(0);g.battle.equip(0);on('back')}
    return
@@ -345,7 +379,8 @@ export function create(on,data={}){
   traffic(dt,p);if(g.dead)return;
   police(dt,p);if(g.dead)return;
   g.battle.tick(dt);if(g.dead)return;
-  if(keys.has('Fire')&&camera.ray)g.battle.fire(camera.ray);
+  if(land(g.ride))driveBy(g,keys,camera,dt);
+  else if(!g.ride&&keys.has('Fire')&&camera.ray)g.battle.fire(camera.ray);
   if(g.hp<100&&!g.combat)g.hp=Math.min(100,g.hp+dt*3.4);
   if(!boat(p))for(let i=0;i<bags.length;i++){
    const bag=bags[i];if(g.got.includes(i)||dist(bag,p)>3.55)continue;
@@ -366,7 +401,7 @@ export function create(on,data={}){
   }else if(g.goal&&dist(p,g.goal)<7){g.goal=null;note('На месте')}
   if(g.ride&&!boat(p)){
    const drift=abs(p.slide)>4&&keys.has('Space')&&p.v>7;
-   if((drift||p.stunt)&&!p.y){
+   if((drift||p.stunt||abs(p.skid)>2.4)&&!p.y){
     g.street+=abs(p.v)*dt;g.combo=p.stunt||'Дрифт';
     if(g.street>=20){g.street-=20;award(45);g.reward=g.time}
    }else{g.combo='';g.street=0}

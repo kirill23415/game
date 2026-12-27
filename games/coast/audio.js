@@ -20,6 +20,8 @@ export function createSound(){
   gain.connect(master);gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(v,t+.009);gain.gain.exponentialRampToValueAtTime(.0001,t+d);src.start(t);src.stop(t+d+.012)
  }
  function effect(e,i){
+  if(e==='pop'){note(174,42,.18,.65);note(7200,0,.112,.64,'noise');note(3400,0,.84,.22,'noise',.04)}
+  if(e==='window'){note(117,139,.77,.034,'sawtooth');note(820,0,.69,.14,'noise')}
   if(e==='shot'||e==='enemy'){
    const v=e==='enemy'?.19:.69,d=[.25,.44,.18,.28][i]||.28;
    note(5800,0,.084,v,'noise');note(1470,0,d,v*.93,'noise',.019);
@@ -48,7 +50,9 @@ export function createSound(){
   if(!ctx)return;
   let c=g?.ride,t=ctx.currentTime,v=Math.abs(c?.v||0);
   const bike=c?.type==='bike';
-  if((bike&&c.drifting||!bike&&c?.brake&&v>9)&&t>=skidAt){
+  if(c?.sparking&&t>=skidAt){
+   skidAt=t+.094;note(4700,0,.135,.22,'noise');note(1110+Math.random()*230,830,.092,.024,'triangle')
+  }else if((bike&&c.drifting||!bike&&c?.brake&&v>9)&&t>=skidAt){
    skidAt=t+.091;note(3300,0,.22,.115,'noise');note(840+65*Math.sin(t*12),801,.17,.038)
   }
   const rev=bike?89+Math.min(10,v)*4+v*1.45+(v%13)*4+c.lift*45+Math.abs(c.slide)*1.13:44+Math.min(10,v)*4+(v%12)*5;

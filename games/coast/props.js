@@ -26,6 +26,12 @@ function chopper(scene){
 }
 export function effects(scene){
  const heli=chopper(scene),mint=flat(0x41ffd6),cream=flat(0xffdd66),metal=lit(0x32333a),cargo=lit(0x166e58),red=flat(0xff3421);
+ const sparksGeo=new T.BufferGeometry(),verts=new Float32Array(108*6);
+ const trail=new T.BufferAttribute(verts,3);trail.setUsage(T.DynamicDrawUsage);sparksGeo.setAttribute('position',trail);
+ const embers=new T.LineSegments(sparksGeo,new T.LineBasicMaterial({color:0xffba33,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
+ embers.frustumCulled=false;scene.add(embers);
+ const hot=new T.Points(sparksGeo,new T.PointsMaterial({size:.048,color:0xffed9d,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
+ hot.frustumCulled=false;scene.add(hot);
  const shots=Array.from({length:16},()=>mesh(scene,new T.CylinderGeometry(.016,.007,1,5),cream));
  const sparks=Array.from({length:15},()=>glow(scene,0xffae54,0,0,0,1));
  const pickups=bags.map(({x,z})=>{
@@ -55,6 +61,13 @@ export function effects(scene){
  });
  return (g,p,t)=>{
   heli(g,p);
+  let index=0;
+  for(const s of g.sparks){
+   const k=Math.min(.043,s.life);
+   trail.setXYZ(index++,s.x,s.y,s.z);trail.setXYZ(index++,s.x-s.dx*k,Math.max(.06,s.y-s.dy*k),s.z-s.dz*k)
+  }
+  embers.visible=hot.visible=!!index;
+  if(index){sparksGeo.setDrawRange(0,index);trail.needsUpdate=true}
   for(let i=0;i<shots.length;i++){
    const s=shots[i],l=g.lines[i];s.visible=!!l;if(!l)continue;
    s.material=l.foe?red:cream;

@@ -1,3 +1,5 @@
+import {wheelPosition} from './road.js';
+import {focusPoint} from './driveby.js';
 // Software perspective renderer for older browsers without WebGL 2.
 // Uses the same simulation, terrain, weapon rays and checkpoints as the 3D view.
 import {xs,zs,solid,trees,dist,ramps,blocks,sight,clamp} from '../south/world.js';
@@ -105,16 +107,42 @@ export function display(canvas,level){
   if(o.armed){rect(.302,raised?-1.47:-.887,.105,.192,'#202333');if(raised)rect(.32,-1.47,.21,.083,'#1c2131')}
   if(gang||cop)poly([[0,-1.99],[-.13,-2.22],[.13,-2.22]],cop?'#2296fc':'#ff4936')
  }
+ function axle(c,i){
+  const [x,y,k]=project(c.x,c.y,c.z),v=wheelPosition(c,i),[u,f,p,d]=project(v.x,v.y,v.z);
+  const r=(isBike(c)?.35:.39)*(1-.31*c.flat[i]);
+  if(d<.3)return {x:0,y:-r,r,s:1};
+  return {x:(u-x)/k,y:(f-y)/k,r:r*p/k,s:p/k}
+ }
+ function rim(c,i,v,side){
+  const width=v.r*(abs(side)*.72+(isBike(c)?.32:.39));
+  oval(v.x,v.y,width,v.r,'#17212c');
+  if(abs(side)>.23||c.broken)oval(v.x,v.y,width*.7,v.r*.65,c.flat[i]?'#e0a377':'#829199')
+ }
  function auto(c,self,t){
   const bike=isBike(c),water=boat(c),police=c.type==='patrol',suv=c.type==='suv',a=c.a-camera.yaw;
   const col=police?'#f9fcff':'#'+c.color.toString(16).padStart(6,'0'),glass='#20384c';
   if(bike){
-   oval(0,0,.49,.09,'#1c1a315f');ctx.rotate(-c.tilt);
-   oval(0,-.305,.128,.334,'#202330');oval(.79*sin(a),-.41-c.lift,.115,.33,'#252a32');
-   rect(-.267,-.942-c.lift/2,.54,.621,col);rect(-.187,-.824,.375,.086,'#ff394e');
+   const rear=axle(c,1),front=axle(c,0),side=-sin(a);
+   oval(0,0,.57,.105,'#1c1a315f');
+   for(const [v,i] of [[rear,1],[front,0]]){
+    line(v.x,v.y,0,-.84-c.lift*.66,'#172336',.155);rim(c,i,v,side)
+   }
+   ctx.translate(rear.x*.43,rear.y*.3);ctx.rotate(-c.tilt);
+   rect(-.267,-.942-c.lift/2,.54,.66,col);rect(-.187,-.824,.375,.086,'#ff394e');
    if(self||c.ai){
-    ctx.translate(0,-.35-c.lift*.63);ctx.scale(.86,.85);
-    person({v:0},self?1:0,false,false,t,true)
+    ctx.translate(0,-.89-c.lift*.62);
+    for(const sign of [-1,1]){
+     line(.125*sign,.02,.285*sign,.16,'#222338',.157);
+     line(.285*sign,.16,.24*sign,.42,'#26283d',.132);
+     line(.206*sign,.438,.287*sign,.438,'#f9f0d3',.078)
+    }
+    line(0,-.025,0,-.44,self?'#df5b27':'#459aa2',.413);
+    oval(0,-.61,.164,.183,'#2f2326');
+    for(const s of [-1,1]){
+     const shooting=self&&s===1&&c.lean>.22;
+     line(.21*s,-.413,.356*s,shooting?-.49:-.139,'#c77956',.119);
+     if(shooting)line(.356,-.49,.49,-.583,'#252332',.088)
+    }
    }
    return
   }
@@ -124,9 +152,13 @@ export function display(canvas,level){
    rect(-1.35,-1.72,2.7,.78,glass);for(let i of [-1,1])rect(i*.48-.31,-.75,.62,.89,'#202739');
    return
   }
-  const span=1.14+1.25*abs(sin(a)),top=suv?1.95:1.51;
+  const side=-sin(a),indices=abs(side)>.52?(side>0?[0,1]:[2,3]):cos(a)>0?[1,3]:[0,2];
+  const v=axle(c,indices[0]),u=axle(c,indices[1]);
+  const dx=(v.x+u.x)*.5,dy=(v.y+u.y+v.r+u.r)*.5,scale=clamp((v.s+u.s)*.5,.65,1.85);
+  ctx.save();ctx.translate(dx,dy);ctx.scale(scale,scale);
+  const span=max(1.12+.97*abs(side),abs(u.x-v.x)/scale*.5+.17),top=suv?1.86:1.46;
   oval(0,-.04,span*1.15,.197,'#14253977');
-  for(const s of [-1,1])rect(s*span*.81-.184,-.64,.374,.64,'#17202b');
+
   poly([[-span,-.24],[-span,-1.02],[-span*.69,-top],[span*.66,-top],[span,-1.02],[span,-.24]],col);
   poly([[-span*.68,-top+.095],[span*.63,-top+.095],[span*.85,-1.005],[-span*.85,-1.005]],glass);
   rect(-span,-.835,2*span,.39,'#162331');rect(-span,-.29,span*2,.139,glass);
@@ -134,22 +166,41 @@ export function display(canvas,level){
    rect(s*span*.692-span*.235,-.773,span*.469,.182,cos(a)<0?'#fff6c1':c.brake?'#ff1d1b':'#ed4851');
    if(police)rect(s*.37-.32,-top-.134,.65,.14,s*sin(t*13)>0?'#228bff':'#ff3158')
   }
-  rect(-.204,-.71,.408,.137,'#fff4cb')
+  rect(-.204,-.71,.408,.137,'#fff4cb');
+  if(self&&c.opening){
+   const side=cos(a)>=0?-1:1,f=c.lean;
+   const x=-.65*cos(a)-.58*cos(a)*f,y=-(suv?1.26:1.11)-.39*f;
+   const glassX=-.65*cos(a)-.28;
+   rect(glassX,-top+.08,.56,top-1.14,'#111722');
+   if(f>0){
+    line(-.75*cos(a),-1.04,x,y+.12,'#eb6331',.33);
+    oval(x,y,.148,.19,'#c48864');oval(x,y-.1,.16,.122,'#261826');
+    line(x,y+.19,x+.29*side,y+.19,'#ce8961',.107);
+    rect(x+.26*side-.075,y+.073,.154,.177,'#262438')
+   }
+   const height=(top-1.14)*(1-c.glass);
+   if(height>0){rect(glassX,-1.06-height,.56,height,'#4b798e');rect(glassX,-1.06-height,.56,.017,'#aadbff')}
+  }
+  ctx.restore();
+  rim(c,indices[0],v,side);rim(c,indices[1],u,side)
  }
  function render(g,dt){
   const p=g.pos(),ride=g.ride,sea=boat(ride),t=g.time,dusk=g.dusk,night=dusk===2;
   camera.delay-=dt;
-  if(ride&&camera.delay<=0){
+  const focus=g.focus||0;
+  if(ride&&!focus&&camera.delay<=0){
    camera.yaw+=turn(camera.yaw,p.a)*(1-Math.exp(-dt*5.6));
    camera.pitch+=(.201-camera.pitch)*(1-Math.exp(-dt*4))
   }
-  const first=camera.mode===2,far=camera.mode===1;
+  const first=camera.mode===2&&!focus,far=camera.mode===1;
   const a=camera.yaw,angle=clamp(camera.pitch,-.55,.69);
   sa=sin(a);ca=cos(a);
   let r=first?-.16:ride?(sea?13:isBike(p)?5.2:7.4)+(far?3.55:0):far?6.2:g.aim?2.31:3.99;
   const side=ride||first?0:g.aim?.46:.55;
-  while(!sea&&r>.64&&!sight(p,{x:p.x-r*sa+side*ca,z:p.z+r*ca+side*sa}))r-=.28;
-  cx=p.x-r*sa+side*ca;cz=p.z+r*ca+side*sa;cy=max(.46,(ride&&!first?1.1:1.51)+p.y+tan(angle)*r);
+  const q=focus?focusPoint(p,a,focus):{x:0,z:0,y:1.1};
+  if(focus)r+=((isBike(p)?3.25:5.3)-r)*focus;
+  while(!sea&&r>.64&&!sight(p,{x:p.x+q.x-r*sa+side*ca,z:p.z+q.z+r*ca+side*sa})){r-=.28;q.x*=.94;q.z*=.94}
+  cx=p.x+q.x-r*sa+side*ca;cz=p.z+q.z+r*ca+side*sa;cy=max(.46,(ride&&!first?1.1+focus*(q.y-1.1):1.51)+p.y+tan(angle)*r);
   fx=h*(g.aim?1.24:.855);H=h/2-fx*tan(angle);
   camera.ray={x:cx,y:cy,z:cz,dx:sa*cos(angle),dy:-sin(angle),dz:-ca*cos(angle),a,pitch:angle};
   g.lite=true;layers=[];
@@ -224,6 +275,10 @@ export function display(canvas,level){
   }else if(!ride&&first&&g.armed){
    const x=w/2+h*.14;poly([[x,h*.72],[x+h*.13,h*.7],[x+h*.21,h],[x,h]],'#422d2b');
    rect(x,h*.635,h*.123,h*.154,'#23283c');rect(x,h*.64,h*.123,h*.029,'#60657a')
+  }
+  for(const s of g.sparks){
+   const v=project(s.x,s.y,s.z),a=project(s.x-.048*s.dx,s.y-.048*s.dy,s.z-.048*s.dz);
+   if(v[3]>.3&&a[3]>.3)line(v[0],v[1],a[0],a[1],s.life>.16?'#ffed8b':'#ff972c',clamp(v[2]*.021,1,4))
   }
   for(const l of g.lines){
    const m=project(l.a.x,l.a.y,l.a.z),u=project(l.b.x,l.b.y,l.b.z);

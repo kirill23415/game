@@ -49,7 +49,7 @@ function resetInput(){
  if(g)g.aim=false
 }
 function pause(){
- playing=false;resetInput();audio.update(null);$('hud').hidden=true;
+ playing=false;resetInput();audio.update(null);$('hud').hidden=true;if(g)g.shotQueued=false;
  if(document.pointerLockElement)document.exitPointerLock()
 }
 function resume(){
@@ -125,8 +125,8 @@ function show(name,from=menu){
   btn('fps','Счётчик FPS',prefs.fps?'Вкл.':'Выкл.')+btn('full','Полный экран','','full');break;
  case 'help':
   html=(touch?'<p>Двигайся стиком слева. Веди пальцем по экрану для обзора. Нажми на радар, чтобы открыть карту. Транспорт и оружие есть в телефоне.</p>':'')+
-  grid([['W A S D','Движение, газ и тормоз'],['Мышь / ← ↑ ↓ →','Обзор. Клик внутри игры захватывает мышь'],['ЛКМ / ПКМ','Стрелять / целиться пешком'],['F','Сесть в транспорт или выйти'],['1–4 / Q / 0','Оружие / следующее / убрать'],['R','Перезарядить или остановить транспорт вне погони'],['Пробел','Прыжок, ручник и дрифт'],['Shift','Бег, заднее колесо или ускорение катера'],['Е','Действие, старт или отмена заезда'],['C / V / N','Камера / радио / время суток'],['H / M','Телефон / карта с навигацией'],['G / B','Гараж / оружейная'],['T','Добавить звезду розыска'],['Esc / P','Пауза']].map(x=>item(...x)))+
-  '<p>Зарабатывай на трюках, стрельбе в тире и гонках. Чтобы сбросить розыск, скройся из виду на пять секунд.</p>';break
+  grid([['W A S D','Движение, газ и тормоз'],['Мышь / ← ↑ ↓ →','Обзор. Клик внутри игры захватывает мышь'],['ЛКМ / ПКМ','Огонь / прицел, в том числе с мотоцикла и из окна машины'],['F','Сесть в транспорт или выйти'],['1–4 / Q / 0','Оружие / следующее / убрать'],['R','Перезарядить при стрельбе. Вне боя остановить транспорт'],['Пробел','Прыжок, ручник и дрифт'],['Shift','Бег, заднее колесо или ускорение катера'],['Е','Действие, старт или отмена заезда'],['C / V / N','Камера / радио / время суток'],['H / M','Телефон / карта с навигацией'],['G / B','Гараж / оружейная'],['T','Добавить звезду розыска'],['Esc / P','Пауза']].map(x=>item(...x)))+
+  '<p>Зажми прицел в машине, чтобы открыть окно и высунуться. Стреляй в колёса машин и мотоциклов. Починить шины можно в гараже.</p><p>Зарабатывай на трюках, стрельбе в тире и гонках. Чтобы сбросить розыск, сверни во двор или переулок и оставайся вне поля зрения полиции пять секунд. На открытой дороге погоня продолжится.</p>';break
  }
  $('body').innerHTML=html;
  if(name!==from)$('panel').scrollTop=0;
@@ -186,7 +186,7 @@ document.addEventListener('click',e=>{
  if(b)action(b.dataset.action)
 });
 function look(x,y){
- if(!playing)return;
+ if(!playing||(!x&&!y))return;
  const c=view.camera,k=(g.aim?.00184:.00345)*prefs.sensitivity;
  c.yaw+=x*k;c.pitch=clamp(c.pitch+y*k,-.76,.98);c.delay=1.95
 }
@@ -227,10 +227,19 @@ game.addEventListener('pointerdown',e=>{
   if(lookId!==null)return;
   lookId=e.pointerId;lastTouch=[e.clientX,e.clientY];game.setPointerCapture(lookId);return
  }
+});
+// Mouse chords only generate a single pointerdown, so handle each mouse button separately.
+game.addEventListener('mousedown',e=>{
+ if(!playing||e.sourceCapabilities?.firesTouchEvents)return;
  initAudio();lock();
  drag=[e.clientX,e.clientY];
  if(e.button===0)press('Fire');
  if(e.button===2)press('Aim')
+});
+window.addEventListener('mouseup',e=>{
+ if(e.button===0)keys.delete('Fire');
+ if(e.button===2)keys.delete('Aim');
+ if(!e.buttons)drag=null
 });
 document.addEventListener('mousemove',e=>{
  if(!playing||touch)return;
@@ -266,7 +275,7 @@ function release(e){
   padId=null;pad.firstElementChild.style.transform='';
   for(const k of ['KeyW','KeyA','KeyS','KeyD'])keys.delete(k)
  }
- if(e.pointerType==='mouse'){if(e.button===0)keys.delete('Fire');if(e.button===2)keys.delete('Aim');drag=null}
+ if(e.pointerType==='mouse'&&e.type==='pointercancel'){keys.delete('Fire');keys.delete('Aim');drag=null}
  const b=activeTouches.get(e.pointerId);
  if(b){keys.delete(b.dataset.key);b.classList.remove('active');activeTouches.delete(e.pointerId)}
 }
@@ -275,7 +284,8 @@ function touchKeys(c){
  let opts=c?[['KeyF','Выйти'],['KeyC','Вид'],['KeyE',g.race?'Отмена':'Действ.'],['KeyS','Назад'],boat(c)?['ShiftLeft','Турбо']:isBike(c)?['ShiftLeft','Дыбы']:['Space','Дрифт'],['KeyW','Газ']]:
  [['KeyF','Сесть'],['KeyQ','Смена'],['Space','Прыжок'],['ShiftLeft','Бег'],['Aim','Прицел'],['Fire','Огонь']];
  if(isBike(c))opts[3]=['Space','Дрифт'];
- write('touchkeys',opts.map(([k,v],i)=>'<button data-key="'+k+'" class="'+(i===5?'fire':'')+'">'+v+'</button>').join(''))
+ if(c&&!boat(c))opts.splice(3,0,['KeyQ','Смена'],['Aim','Прицел'],['Fire','Огонь']);
+ write('touchkeys',opts.map(([k,v],i)=>'<button data-key="'+k+'" class="'+(k==='Fire'||k==='KeyW'?'fire':'')+'">'+v+'</button>').join(''))
 }
 const hint=(key,text)=>'<span><kbd>'+key+'</kbd>'+text+'</span>';
 function hud(now){
@@ -284,15 +294,15 @@ function hud(now){
  if(g.time>=mapAt){chart($('mini'),g,false,view.camera.yaw);mapAt=g.time+.072}
  write('cash',money(g.money));write('area',district(p));
  write('stars',Array.from({length:5},(_,i)=>icon('star',i<g.heat?'on':'')).join(''));
- write('police',g.caught?'Задержание через '+Math.ceil(4.75-g.caught)+' с':g.out?'Скрывайся ещё '+Math.ceil(5-g.out)+' с':'');
- write('ammo',!c&&g.armed?'<span>'+guns[g.gun].name+'<br>'+(g.reloading?'Перезарядка':a.in+' / '+a.left)+'</span>'+icon('gun'):'');
+ write('police',g.caught?'Задержание через '+Math.ceil(4.75-g.caught)+' с':g.out?'Скрывайся ещё '+Math.max(1,Math.ceil(5-g.out))+' с':g.heat?(g.cover?'Патруль рядом':'Спрячься в переулке'):'');
+ write('ammo',(!c||g.focus)&&g.armed?'<span>'+guns[g.gun].name+'<br>'+(g.reloading?'Перезарядка':c&&!isBike(c)&&c.opening<1.11?(c.glass<1?'Окно '+Math.round(c.glass*100)+' %':'Высовываюсь'):a.in+' / '+a.left)+'</span>'+icon('gun'):'');
  $('hp').style.width=g.hp+'%';$('shield').style.width=g.armor+'%';
  $('ouch').style.opacity=Math.min(1,g.hit*4.5);
- $('reticle').hidden=!!c||!g.armed;$('reticle').classList.toggle('hit',g.confirm>0);
+ $('reticle').hidden=!!c&&!g.focus||!g.armed;$('reticle').classList.toggle('pending',!!c&&c.lean<.99);$('reticle').classList.toggle('hit',g.confirm>0);
  const waypoint=g.goal?'  ·  '+Math.round(dist(p,g.goal))+' м':'';
  const distText=r?timer(r.t)+'   ·   '+(r.n+1)+' / '+races[r.id].length+waypoint:g.goal?'Метка'+waypoint:'';
  write('race',g.combo?g.combo+(g.time-g.reward<1?'  +45 $':''):distText);
- write('tacho',c?'<strong>'+Math.round(Math.abs(c.v)*3.6)+'</strong> км/ч<meter min="0" max="100" value="'+Math.round(c.life)+'"></meter>'+vehicle(c)+(c.boost>0?' · Турбо '+Math.ceil(c.boost)+' с':''):'');
+ write('tacho',c?'<strong>'+Math.round(Math.abs(c.v)*3.6)+'</strong> км/ч<meter min="0" max="100" value="'+Math.round(c.life)+'"></meter>'+vehicle(c)+(c.broken?'<div class="tyres">Прокол · '+c.broken+' / '+c.flat.length+'</div>':'')+(c.boost>0?' · Турбо '+Math.ceil(c.boost)+' с':''):'');
  if(touch)touchKeys(c);
  else{
   let s='';
@@ -303,11 +313,13 @@ function hud(now){
    else if(!a.in&&!g.reloading)s+=hint('R','Перезарядить');
    else if(g.time<18&&!g.heat)s+=hint('B','Оружие')+hint('H','Телефон')+hint('M','Карта')
   }else{
-   if(r)s+=hint('E','Отменить заезд');
+   if(g.focus)s+=hint('ЛКМ','Огонь')+hint('R','Перезарядить');
+   else if(r)s+=hint('E','Отменить заезд');
    else if(water&&dist(p,{x:481,z:313})<55)s+=hint('E','Морской слалом');
    else if(at?.id===2||at?.id===3)s+=hint('E','Начать заезд');
    else if(Math.abs(p.v)<3&&!g.heat)s+=hint('W','Газ')+hint('F',water?'На причал':'Выйти')+hint('G','Гараж');
    else if(g.time<20&&!g.heat)s+=water?hint('Shift','Ускорение'):(isBike(c)?hint('Shift','На дыбы'):'')+hint('Пробел','Дрифт')
+   if(!water&&!g.focus&&!r&&!g.heat&&g.time<32)s+=hint('ПКМ',isBike(c)?'Прицел':'Открыть окно');
   }
   write('guide',s)
  }
@@ -319,7 +331,7 @@ function loop(now){
  if(!playing)return;
  const dt=clamp((now-last)/1000,.0001,.12),n=Math.ceil(dt*60);last=now;frameCount++;
  const dx=+keys.has('ArrowRight')-keys.has('ArrowLeft'),dy=+keys.has('ArrowDown')-keys.has('ArrowUp');
- g.aim=!g.ride&&keys.has('Aim');
+ g.aim=!boat(g.ride)&&keys.has('Aim');
  if(dx||dy)look(dx*dt*460,dy*dt*260);
  const single=fireOnce&&!keys.has('Fire');
  if(fireOnce)keys.add('Fire');fireOnce=false;

@@ -1,3 +1,4 @@
+import {focusPoint} from './driveby.js';
 import {T,group,lit,flat,V,mesh,rod,box,face,pi,batch,texture} from '../south/shape.js';
 import {dist,clamp,sight} from '../south/world.js';
 import {city} from './city.js';
@@ -58,16 +59,23 @@ export function display(canvas,level){
   let playerMount;
   vehicles.forEach((v,i)=>{
    const d=dist(p,v),isMotor=isBike(v),near=v===p||d<(isMotor?(lite?46:78):(lite?71:137));
-   const reduced=near&&lite&&!isMotor&&d>28&&v.type!=='patrol';
+   const reduced=near&&lite&&!isMotor&&!v.broken&&d>28&&v.type!=='patrol';
    if(!cars[i]&&near&&!reduced)cars[i]=isMotor?motorcycle(scene,v):car(scene,v);
    if(reduced&&!distant[i])distant[i]=trafficModel(scene,v);
    distant[i]?.(v,reduced);
    cars[i]?.(t,dt,near&&!reduced,v);
-   if(!isMotor)return;
    if(v===ride)playerMount=cars[i].mount;
-   else if(near&&v.owner)visible.push({person:v.ai?v:v.owner,key:v.owner,range:v.ai?d*.015:d*.64,mount:v.ai?cars[i].mount:null})
+   if(!isMotor||!near)return;
+   const mount=cars[i].mount;
+   // Locate the independent spinning wheel groups in the shared motorcycle rig.
+   const front=mount.front.children[1],rear=mount.hull.children[2];
+   if(front&&rear){
+    front.scale.setScalar(1-.31*v.flat[0]);rear.scale.setScalar(1-.31*v.flat[1]);
+    mount.hull.position.y-=.11*v.flat[1];mount.front.position.y=.11*(v.flat[1]-v.flat[0])
+   }
+   if(v!==ride&&v.owner)visible.push({person:v.ai?v:v.owner,key:v.owner,range:v.ai?d*.015:d*.64,mount:v.ai?cars[i].mount:null})
   });
-  people.forEach((a,i)=>a(bike?p:g.foot,t,dt,(!ride||bike)&&i===g.hero&&!g.dead&&!(camera.mode===2&&!ride),playerMount));
+  people.forEach((a,i)=>a(ride?p:g.foot,t,dt,!water&&i===g.hero&&!g.dead&&!(camera.mode===2&&!ride),playerMount));
   visible.sort((a,b)=>a.range-b.range);
   // Keep a rider's outfit when they dismount or another pedestrian walks past.
   const shown=visible.slice(0,!lite?peds.length:Math.max(5,visible.filter(m=>m.mount).length));
@@ -89,33 +97,46 @@ export function display(canvas,level){
    pointer.position.y=(target.type?2.42:3.15)+dist(target,p)*.034+.15*Math.cos(t*3);pointer.scale.setScalar(.38+dist(target,p)*.035);beacon.visible=!target.type
   }
   camera.delay-=dt;
-  if(ride&&camera.delay<=0){
+  const focus=g.focus||0;
+  if(ride&&!focus&&camera.delay<=0){
    const side=bike&&camera.mode!==2?p.lift*.77+(p.drifting?p.steer*.46:0):0;
    camera.yaw+=turn(camera.yaw,p.a-side)*(1-Math.exp(-dt*(bike?6.4:5.2)));
    camera.pitch+=(.217-camera.pitch)*(1-Math.exp(-dt*4))
   }
-  const a=camera.yaw,co=Math.cos(a),si=Math.sin(a),far=camera.mode===1,hood=camera.mode===2;
+  const a=camera.yaw,co=Math.cos(a),si=Math.sin(a),far=camera.mode===1,hood=camera.mode===2&&!focus;
   const viewFirst=hood&&!ride;
   let y=water?1.64:bike?1+p.lift*.5:ride?(ride.type==='suv'?1.25:1.1):g.aim?1.54:1.51;
   let r=water?13.6:bike?(far?7.7:4.68)+Math.abs(p.v)*.012:ride?(far?10.7:7.35)+Math.abs(p.v)*.018:far?6.2:g.aim?2.17:3.65;
   let side=ride||hood?0:g.aim?.46:.55;
+  let ox=0,oz=0;
+  if(focus){
+   const q=focusPoint(p,a,focus);
+   ox=q.x;oz=q.z;
+   y+=(q.y-y)*focus;r+=((bike?2.81:3.53)-r)*focus
+  }
+  // Slide the follow camera past the driver's door while the glass is moving.
+  let arc=0;
+  if(focus&&!bike&&p.arc&&camera.delay<=0&&p.opening<.96){
+   arc=Math.sin(Math.PI*p.opening/.96)**2*.695;
+   ox+=r*(si-Math.sin(a+arc));oz+=r*(Math.cos(a+arc)-co)
+  }
   if(hood){r=water?-1:bike?-.43:ride?-1.15:-.16;y+=ride?(bike?.61:.32):.15}
   else if(!water){
-   const test=()=>({x:p.x-r*si+side*co,z:p.z+r*co+side*si});
-   while(r>.69&&!sight(p,test(),.24)){r-=.22;side*=.94}
+   const test=()=>({x:p.x+ox-r*si+side*co,z:p.z+oz+r*co+side*si});
+   while(r>.69&&!sight(p,test(),.24)){r-=.22;side*=.94;ox*=.96;oz*=.96}
   }
   const j=g.hit?g.hit*.095:0,angle=hood&&ride?.105:camera.pitch;
   const height=Math.max(.41,y+p.y+(hood?0:Math.tan(angle)*r)+j*Math.sin(t*97));
-  cam.position.set(p.x-r*si+side*co+j*Math.sin(t*127),height,p.z+r*co+side*si);
-  cam.rotation.set(-angle+g.flash*.16,-a,water?-p.bank*.08:0,'YXZ');
-  cam.fov=(ride?62:g.aim?43:61)+(ride?Math.abs(ride.v)*.22:0);cam.updateProjectionMatrix();
+  cam.position.set(p.x+ox-r*si+side*co+j*Math.sin(t*127),height,p.z+oz+r*co+side*si);
+  cam.rotation.set(-angle+g.flash*.16,-a-arc,water?-p.bank*.08:0,'YXZ');
+  cam.fov=(ride?62:g.aim?43:61)+(ride?Math.abs(ride.v)*.22:0);if(focus)cam.fov+=( (g.aim?48:56)-cam.fov)*focus;cam.updateProjectionMatrix();
   hands(g,viewFirst);
   const direction=cam.getWorldDirection(V());
   camera.ray={...cam.position,dx:direction.x,dy:direction.y,dz:direction.z,a,pitch:angle};
   updateEffects(g,p,t);
   if(g.goal)pointer.rotation.y=-a;
   if(g!==priorGame){priorGame=g;for(const b of [...tracks,...spray])b.visible=false;prev=null}
-  if(ride&&!water&&ride.brake&&Math.abs(p.v)>6&&!p.y&&(!bike||!p.lift)){
+  if(ride&&!water&&(ride.brake||Math.abs(p.skid)>2)&&Math.abs(p.v)>5&&!p.y&&(!bike||!p.lift)){
    const mark=bike?{x:p.x-.785*Math.sin(p.a),z:p.z+.785*Math.cos(p.a)}:p;
    if(prev&&dist(prev,mark)>.19){
     const len=dist(prev,mark);

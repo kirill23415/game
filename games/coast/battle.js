@@ -1,3 +1,5 @@
+import {vehicleHit,puncture,wheelPosition,land} from './road.js';
+import {firePoint} from './driveby.js';
 import {dist,clamp,resolve,sight,solid} from '../south/world.js';
 import {guns,inRange,places} from './places.js';
 const {cos,sin,abs,sqrt,atan2}=Math;
@@ -45,7 +47,7 @@ export function battle(g){
   for(let k=1;k<=guns.length;k++){const i=(g.gun+k)%guns.length;if(g.pack[i]){equip(i);break}}
  }
  function trace(ray,assist){
-  let length=ray.dy<-.001?Math.min(138,-ray.y/ray.dy):138,who=null,kind='',head=false;
+  let length=ray.dy<-.001?Math.min(138,-ray.y/ray.dy):138,who=null,kind='',head=false,wheel=-1;
   function check(o,what,y,w,h,d,extra=0){
    const len=intersect(ray,o.x,y,o.z,w+extra,h+extra,d+extra,length);
    if(len<length){length=len;who=o;kind=what;head=ray.y+len*ray.dy>1.46}
@@ -53,23 +55,24 @@ export function battle(g){
   for(const b of solid)check(b,'wall',b.h/2,b.w/2,b.h/2,b.d/2);
   for(const c of g.cars.concat(g.cops)){
    if(!c.active||c===g.ride||dist(c,g.pos())>(c.type==='bike'?(g.lite?46:78):(g.lite?71:137)))continue;
-   const bike=c.type==='bike',w=bike?.36:1.05,l=bike?1.05:2.26,height=bike&&!c.ai?.56:c.type==='suv'?.95:.77;
-   check(c,'vehicle',height,abs(cos(c.a))*w+abs(sin(c.a))*l,height,abs(sin(c.a))*w+abs(cos(c.a))*l)
+   const hit=vehicleHit(ray,c,length,assist,intersect);
+   if(hit.length<length){length=hit.length;kind=hit.index>=0?'tyre':'vehicle';wheel=hit.index;who=c;head=false}
   }
   for(const h of g.enemies)if(h.active&&h.hp>0&&dist(h,g.pos())<96)check(h,'enemy',.97,.345,.92,.345,assist?Math.min(1.36,.032*dist(ray,h)):.06);
   for(const h of g.peds)if(!h.out&&(!g.visiblePeople||g.visiblePeople.has(h))&&dist(h,ray)<(g.lite?38:62))check(h,'person',.91,.3,.86,.3);
   for(const t of g.targets)if(!t.down&&dist(g.pos(),t)<125)check(t,'target',t.y,.22,.7,.68,assist?.32:.05);
-  return {who,kind,head,end:{x:ray.x+length*ray.dx,y:ray.y+length*ray.dy,z:ray.z+length*ray.dz}}
+  return {who,kind,head,wheel,end:{x:ray.x+length*ray.dx,y:ray.y+length*ray.dy,z:ray.z+length*ray.dz}}
  }
  function fire(ray){
-  if(g.ride||g.next>0||g.reloading||g.dead)return;
+  if(g.ride&&(!land(g.ride)||g.ride.type!=='bike'&&g.ride.lean<.99)||g.next>0||g.reloading||g.dead)return;
   if(!g.armed)equip(g.gun);
   const weapon=guns[g.gun],ammo=g.pack[g.gun];
   if(!ammo.in){reload();return}
   ammo.in--;g.next=weapon.rate;g.lastShot=g.time;g.flash=.076;
-  const p=g.foot;g.on('shot',g.gun);p.a=ray.a;p.armed=g.gun+1;p.pitch=ray.pitch;
-  const start={x:p.x+.34*cos(p.a)+.72*sin(p.a),z:p.z+.34*sin(p.a)-.72*cos(p.a),y:1.43+p.y};
-  const {who:h,kind,head,end}=trace(ray,g.assist);
+  const p=g.pos();g.on('shot',g.gun);
+  if(!g.ride){p.a=ray.a;p.armed=g.gun+1;p.pitch=ray.pitch}
+  const start=g.ride?firePoint(p,ray):{x:p.x+.34*cos(p.a)+.72*sin(p.a),z:p.z+.34*sin(p.a)-.72*cos(p.a),y:1.43+p.y};
+  const {who:h,kind,head,end,wheel}=trace(ray,g.assist);
   const damage=weapon.damage;
   beam(start,end);flash(start.x,start.y,start.z,.28);flash(end.x,end.y,end.z,.18);
   if(kind==='target'){
@@ -83,7 +86,10 @@ export function battle(g){
    if(h.hp<=0){h.fall=g.time;h.v=0;if(!h.cop){g.award(180);msg('Бандит обезврежен  +180 $')}}
   }else if(kind==='person'){
    h.out=27;g.confirm=.19;g.crime(Math.max(2,g.heat+1))
-  }else if(kind==='vehicle'){
+  }else if(kind==='tyre'&&puncture(g,h,wheel)){
+   g.confirm=.24;msg(h.type==='patrol'?'Пробита шина патруля':'Шина пробита');
+   g.crime(h.type==='patrol'?Math.max(3,g.heat+1):Math.max(1,g.heat))
+  }else if(kind==='vehicle'||kind==='tyre'){
    g.confirm=.15;g.crime(h.type==='patrol'?Math.max(3,g.heat+1):Math.max(1,g.heat));
    h.life-=damage*.76;
    if(h.life<=0){
@@ -96,6 +102,15 @@ export function battle(g){
   }
   for(const h of g.peds)if(dist(p,h)<35)h.panic=4;
   if(!ammo.in)reload();
+ }
+ function shootTyre(h,p,chance){
+  const intact=p.flat.map((v,i)=>i).filter(i=>!p.flat[i]).sort((a,b)=>dist(h,wheelPosition(p,a))-dist(h,wheelPosition(p,b)));
+  if(!intact.length)return;
+  const i=intact[0],target=wheelPosition(p,i),hit=Math.random()<chance;
+  const from={x:h.x,y:1.34,z:h.z};
+  if(!hit){target.x+=1.95;target.y=.09}
+  beam(from,target,true);g.on('enemy');flash(from.x,from.y,from.z,.32);
+  if(hit)puncture(g,p,i)
  }
  function guard(h,p,dt){
   if(!h.active||h.hp<=0)return;
@@ -111,6 +126,7 @@ export function battle(g){
   if(!attack){h.next=1.12;return}
   h.next-=dt;if(h.next>0||d>48||g.dead)return;
   h.next=1.07+Math.random()*.83;h.flash=g.time;
+  if(land(g.ride)&&p.broken<p.flat.length&&Math.random()<.23){shootTyre(h,p,.65);return}
   const hit=Math.random()<(d<18?.74:.45);
   beam({x:h.x,y:1.4,z:h.z},{x:p.x+(hit?0:1.8),z:p.z,y:p.y+1.2},true);
   g.on('enemy');
@@ -132,5 +148,5 @@ export function battle(g){
   }
   for(const h of g.enemies)guard(h,p,dt)
  }
- return {tick,fire,equip,select,reload,flash,trace}
+ return {tick,fire,equip,select,reload,flash,trace,shootTyre}
 }
