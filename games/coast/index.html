@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Вольный берег — Игры Кирилла</title>
+<meta name="theme-color" content="#072730">
+<link rel="preload" as="image" href="cover.webp">
+<link rel="preload" as="font" type="font/woff2" href="../drywind/title.woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m-6 0 6-6"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+<symbol id="i-arr" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zm7-3v15m6 3V6"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1116 0z"/><circle cx="12" cy="10" r="2.8"/></symbol>
+<symbol id="i-pad" viewBox="0 0 24 24"><path d="M8 6h8q4-1 5 5l1 5q0 6-6-1H8q-6 7-6 1l1-5q1-6 5-5zM6 11h4M8 9v4m7-2h.2m2.8-2h.2"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="i-car" viewBox="0 0 24 24"><path d="M3 11l3-6h12l3 6m-18 0h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2"/></symbol>
+<symbol id="i-aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6m-10-5v.1"/></symbol>
+<symbol id="i-gun" viewBox="0 0 24 24"><path d="M3 6h19v5h-8l-2 4H9l-1 5H3l2-9H2zm6 9 1-4h4"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3 6.8 7.5.8-5.7 5.1 1.7 7.1-6.5-3.7-6.5 3.7 1.7-7.1-5.7-5.1L9 8.8z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 3h12v6q0 11-6 8-6 3-6-8zM6 6H2q0 7 5 7m11-7h4q0 7-5 7m-5 4v4m-5 0h10"/></symbol>
+</defs></svg>
+<canvas id="game" hidden></canvas>
+<main id="home">
+ <header><a href="../../index.html"><svg style="transform:rotate(180deg)"><use href="#i-arr"/></svg>Игры Кирилла</a>
+ <button data-action="sound" aria-label="Звук" class="round"></button><button data-action="full" aria-label="На весь экран" class="round"><svg><use href="#i-full"/></svg></button></header>
+ <section id="start">
+ <div class="over"><svg viewBox="0 0 54 33" style="width:2.9em;height:1.85em;stroke:none;fill:currentColor"><path d="M6 21a21 21 0 0142 0H6ZM2 23h50l-5 3H7Zm9 5h32l-6 3H17Z"/></svg>САН-БРИСА</div>
+ <h1>ВОЛЬНЫЙ<br><em>БЕРЕГ</em></h1>
+ <div id="actions">
+ <button class="primary" data-action="start">Войти в город <svg><use href="#i-arr"/></svg></button>
+ <button data-action="travel"><svg><use href="#i-pin"/></svg>Выбрать место</button>
+ <button data-action="help"><svg><use href="#i-pad"/></svg>Управление</button>
+ <button data-action="settings"><svg><use href="#i-set"/></svg>Настройки</button>
+ </div>
+ </section>
+ <div class="tagline">СВОБОДНАЯ ИГРА</div>
+</main>
+<section id="hud" hidden>
+ <div id="ouch"></div>
+ <div id="tools"><button class="round" data-action="pause" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button><button data-action="phone" aria-label="Телефон" class="round"><svg><use href="#i-phone"/></svg></button><span id="fps"></span></div>
+ <aside><div id="cash"></div><div id="stars"></div><div id="police"></div><div id="ammo"></div></aside>
+ <div id="reticle"></div>
+ <div id="race"></div>
+ <div id="tacho"></div>
+ <div id="left"><button aria-label="Карта" data-action="map"><canvas width="320" height="320" id="mini"></canvas></button>
+ <div id="bars"><div><i id="hp"></i></div><div><i id="shield"></i></div></div>
+ <div id="area"></div></div>
+ <div id="guide"></div>
+ <div id="touch">
+ <div id="pad"><span></span></div>
+ <div id="touchkeys"></div>
+ </div>
+ <div id="down" hidden></div>
+</section>
+<div id="loading" hidden><strong>Сан-Бриса</strong><div></div><span>Загружаем город…</span></div>
+<div id="sheet" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+ <div class="top"><h2 id="title"></h2><button aria-label="Закрыть" data-action="back" class="round"><svg><use href="#i-close"/></svg></button></div>
+ <div id="body"></div>
+</section></div>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
