@@ -1,0 +1,160 @@
+import {T,V,group,mesh,box,flat,lit,face,texture,batch,bake,pi} from '../south/shape.js'
+import {landscape,vehicle} from './scenery.js'
+import {sin,cos,abs,min,max,hypot,clamp,marks,solids,stops,floorAt,rayBox,rand} from './world.js'
+import {links} from './play.js'
+const up=V(0,1,0),navy=0x192e45,jeans=0x314766,white=0xfff6dd,orange=0xff581b,yellow=0xffbf21
+function person(scene){
+ const root=group(scene),body=group(root),head=group(root)
+ const B=(p,c,...a)=>box(p,lit(c),...a)
+ B(body,orange,0,0,0,.67,.69,.409)
+ B(body,navy,0,-.32,0,.675,.1,.42)
+ B(body,yellow,0,.31,.108,.74,.19,.44)
+ B(body,navy,0,.01,.29,.49,.61,.209)
+ B(body,jeans,0,-.098,.404,.43,.286,.088)
+ B(body,white,0,.121,.404,.24,.079,.028)
+ for(const s of [-1,1]){
+  B(body,navy,s*.244,.06,0,.089,.56,.44)
+  B(body,white,s*.245,.13,-.23,.09,.085,.04)
+ }
+ B(head,0xffba79,0,0,0,.51,.48,.49)
+ B(head,0x4b3028,0,.071,.12,.54,.39,.31)
+ for(const s of [-1,1])B(head,navy,s*.12,.023,-.247,.053,.075,.022)
+ B(head,navy,0,-.088,-.247,.088,.022,.024)
+ B(head,yellow,0,.234,0,.579,.228,.54)
+ B(head,orange,0,.15,0,.63,.11,.57)
+ B(head,yellow,0,.139,-.35,.57,.065,.18)
+ bake(body);bake(head)
+ const limbs=links.slice(2).map((_,i)=>box(root,lit(i<4?i%2?yellow:orange:jeans)))
+ const gloves=[0,1].map(()=>box(root,lit(navy),0,0,0,.245,.235,.24))
+ const shoes=[0,1].map(()=>{
+  const o=group(root);B(o,navy,0,0,-.04,.268,.2,.419);B(o,white,0,-.069,-.04,.274,.09,.44);return bake(o)
+ })
+ const axis=V()
+ function segment(o,p,q,w){
+  axis.subVectors(q,p)
+  o.position.copy(p).lerp(q,.5)
+  o.quaternion.setFromUnitVectors(up,axis.normalize())
+  if(w)o.scale.set(w,q.distanceTo(p)+.09,w)
+ }
+ return (g,k,hidden)=>{
+  root.visible=!hidden;if(hidden)return
+  const {p,doll,step,hold}=g,c=cos(p.a),s=sin(p.a)
+  const motion=p.ground?min(1,hypot(p.vx,p.vz)/5):0
+  const bob=motion*.061*abs(cos(step))
+  const lift=g.lift/.21,forward=1-(1-lift)**2
+  const pos=(x,y,z=0)=>V(p.x+x*c-z*s+forward*(g.liftX||0),p.y+y+bob+lift*lift*(g.liftY||0),p.z+x*s+z*c+forward*(g.liftZ||0))
+  const q=doll?doll.map(o=>V(o.x,o.y,o.z)):[pos(0,.91),pos(0,1.47,-motion*.09),pos(0,1.82,-motion*.12)]
+  if(!doll)for(const j of [-1,1]){
+   const walk=j*motion*sin(step),reach=j*sin(step),air=!hold&&!p.ground
+   const gripping=g.latch>0||(j<0?k.has('Left')||k.has('KeyQ'):k.has('Right')||k.has('KeyE')||g.hook)
+   const arm=j<0?3:5
+   if(gripping)[q[arm],q[arm+1]]=[pos(j*.49,1.6,-.22),pos(j*.38,hold?1.94+reach*.21:1.62,hold?-.44:-.73)]
+   else [q[arm],q[arm+1]]=[pos(j*.438,1.178,walk*.32),pos(j*.48,air?1.47:.89+abs(walk)*.32,walk*.52-.159)]
+   q[j===-1?7:9]=pos(j*.184,hold?.63+reach*.19:.521+abs(walk)*.111,hold?-.27:-.1-walk*.26)
+   q[j===-1?8:10]=pos(j*.187,hold?.34+reach*.245:air?.27+j*.092:.135+max(0,walk)*.18,hold?-.197:air?j*.285:-walk*.43)
+  }
+  segment(body,q[0],q[1]);body.rotateY(-p.a)
+  head.position.copy(q[2]);head.quaternion.copy(body.quaternion)
+  for(let i=0;i<8;i++){
+   const [a,b]=links[i+2]
+   const j=i===0||i===4?-1:1
+   const joint=doll||i%2?q[a]:pos(j*(i<4?.304:.155),i<4?1.46:.91,i<4?-motion*.09:0)
+   segment(limbs[i],joint,q[b],i<4?.202:.226)
+  }
+  for(let i=0;i<2;i++){
+   gloves[i].position.copy(q[4+i*2]);gloves[i].material.color.set(g.items.glove?0x1aab91:navy)
+   shoes[i].position.copy(q[8+i*2]);shoes[i].quaternion.copy(body.quaternion)
+  }
+ }
+}
+function commuters(scene){
+ const a=group(),m=lit(white)
+ for(const stop of stops)for(let i=0;i<10;i++){
+  const x=stop+[-23,-17,-11,4,19,26,-18,-1,9,21][i],z=i<6?5.8+i%3*.57:-11.7
+  const b=(c,y,w,h,d,u=0)=>{box(a,m,x+u,y+1.24,z,w,h,d).tint=c}
+  for(const j of [-1,1])b(navy,.39,.205,.78,.26,j*.135)
+  b([0x258c88,0x953f48,0x457abd,0xe19237,0x4e5576][i%5],1.089,.65,.729,.38)
+  b(0xf7b884,1.667,.43,.44,.38);b(0x453436,1.86,.46,.204,.47)
+ }
+ batch(scene,a,68)
+}
+export function makeView(canvas,g){
+ const render=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.06,460)
+ scene.fog=new T.Fog(0xc6e6f3,62,253)
+ scene.background=new T.Color(0xa4daff)
+ const sky=mesh(scene,new T.SphereGeometry(375,32,20),flat(white,{fog:false,side:T.BackSide,map:texture(16,512,(c,w,h)=>{
+  const grad=c.createLinearGradient(0,0,0,512)
+  grad.addColorStop(0,'#116dcd');grad.addColorStop(.38,'#62bdf8');grad.addColorStop(.51,'#e1f3fa')
+  c.fillStyle=grad;c.fillRect(0,0,w,h)
+ })}))
+ sky.castShadow=false
+ const cloud=group(),cm=flat(0xffffff),random=rand(324)
+ for(let i=0;i<70;i++){
+  const x=random()*700-350,z=random()*500-250,y=random()*65+37
+  for(let j=0;j<4;j++)box(cloud,cm,x+j*8,y+random()*4,z+random()*6,17,random()*5+2,9).castShadow=false
+ }
+ batch(scene,cloud,110)
+ scene.add(new T.HemisphereLight(0xfffaf1,0xabbcd6,1.82))
+ const sun=new T.DirectionalLight(0xffe9c9,2.12);scene.add(sun,sun.target)
+ sun.castShadow=true;sun.shadow.mapSize.set(1024,1024)
+ Object.assign(sun.shadow.camera,{left:-36,right:36,top:36,bottom:-36,near:1,far:214})
+ sun.shadow.camera.updateProjectionMatrix()
+ sun.shadow.bias=-.00024;sun.shadow.normalBias=.035
+ render.shadowMap.type=T.PCFShadowMap
+ landscape(scene);commuters(scene)
+ const trains=g.cars.map(b=>vehicle(scene,b.type,b.index))
+ const token=marks.map(m=>{
+  const a=group(scene,m.x,m.y,m.z)
+  mesh(a,new T.TorusGeometry(.66,.084,7,22),flat(0xffcd24))
+  mesh(a,new T.OctahedronGeometry(.397),lit(yellow),0,0,0,1,1.23,1)
+  return a
+ })
+ const draw=person(scene)
+ const shade=face(scene,flat(navy,{transparent:true,opacity:.47,depthWrite:false,map:texture(64,64,(c,w,h)=>{
+  let grad=c.createRadialGradient(32,32,4,32,32,32);grad.addColorStop(0,'white');grad.addColorStop(1,'#ffffff00');c.fillStyle=grad;c.fillRect(0,0,w,h)
+ })}),0,0,0,1.74,1.45,0,-pi/2)
+ const rope=box(scene,flat(yellow)),target=V(),direction=V()
+ const view={distance:4.8,lite:false,render}
+ function resize(){
+  const w=innerWidth,h=innerHeight
+  camera.aspect=w/h;camera.updateProjectionMatrix()
+  render.setPixelRatio(min(devicePixelRatio,Math.sqrt((view.lite?445000:1450000)/(w*h))))
+  render.setSize(w,h,false);render.shadowMap.enabled=!view.lite
+ }
+ function paint(k,title=false){
+  const {yaw,pitch,p,cars,inside,doll,hook,t}=g
+  for(const b of cars)trains[b.id].position.set(b.x,0,b.z)
+  token.forEach((a,i)=>{a.visible=!g.items.visited.includes(i);a.position.y=marks[i].y+.17*sin(3*t+i);a.rotation.y=t*1.9})
+  const list=solids.concat(cars)
+  let distance=inside?13.2:doll?5:view.distance
+  target.set(p.x,p.y+(inside?1.87:doll?.55:1.53)+(g.liftY||0)*(g.lift/.21)**2,p.z)
+  if(title){
+   target.set(17,3,0)
+   camera.position.set(29.1,3.13,6.12)
+   camera.lookAt(innerWidth/innerHeight<.9?23.9:18.35,3.31,0)
+  }else{
+   direction.set(-sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
+   const hit=rayBox(inside?solids:list,target,direction,distance+.19)
+   if(hit)distance=max(0,hit.far-.22)
+   if(direction.y<0)distance=min(distance,(target.y-.41)/-direction.y)
+   camera.position.copy(target).addScaledVector(direction,distance)
+   camera.rotation.set(-pitch,-yaw,0,'YXZ')
+  }
+  const speed=abs((inside||p.surface||g.hold?.b)?.v||0)
+  const fov=65+min(10,speed*.29)
+  if(fov!==camera.fov){camera.fov=fov;camera.updateProjectionMatrix()}
+  sky.position.copy(camera.position)
+  sun.target.position.copy(target);sun.position.copy(target).add(V(49,84,38))
+  draw(g,k,title||inside||distance<1.04)
+  const {high}=floorAt(list,p.x,p.y+.15,p.z)
+  shade.visible=!inside&&!title;shade.position.set(p.x,high+(high?.055:.36),p.z)
+  rope.visible=!!hook
+  if(hook){
+   const v=V(hook.x,hook.y,hook.z),a=target.clone().add(V(.38*cos(yaw),-.23,.38*sin(yaw)))
+   rope.position.copy(a).lerp(v,.5);rope.scale.set(.042,v.distanceTo(a),.042);rope.quaternion.setFromUnitVectors(up,v.sub(a).normalize())
+  }
+  render.render(scene,camera)
+ }
+ return Object.assign(view,{resize,paint})
+}

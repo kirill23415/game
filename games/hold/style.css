@@ -1,0 +1,90 @@
+@font-face{font-family:Title;src:url('../drywind/title.woff2')}
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+body{background:#14263b;font:600 15px Arial,sans-serif;color:white;touch-action:none;margin:0;overflow:hidden}
+[hidden]{display:none!important}
+#world,#cover,#hud{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+#cover{background:linear-gradient(90deg,#08182ef5,#091c35b8 32%,#08182e24 64%,transparent),linear-gradient(0deg,#0b193562,transparent 28%)}
+header,.row,footer,header div,.left,#hands,.brand,a,button,.line,.nav{display:flex;align-items:center;gap:10px}
+header{position:absolute;inset:4% 4% auto;justify-content:space-between;z-index:1}
+a,button{padding:13px 17px;border-radius:10px;color:white;background:#0c1d33d9;border:1px solid #ffffff33;text-decoration:none;font:700 14px Arial;justify-content:center;cursor:pointer;transition:background .12s}
+svg{width:16px;fill:none;stroke:currentColor;stroke-width:2.6}
+@media(hover:hover){a:hover,button:hover{background:#324963}}
+button:active{transform:scale(.96)}
+button:disabled{cursor:default;opacity:.55}
+main{position:absolute;left:7%;top:49%;transform:translateY(-50%)}
+.brand{font-size:clamp(10px,1vw,15px);letter-spacing:.19em;gap:4px}
+.brand i{background:#ffc329;width:7px;height:16px;transform:skew(-22deg)}
+.brand i:nth-child(2){opacity:.7}.brand i:last-child{opacity:.38;margin-right:8px}
+h1,h2{font:normal clamp(60px,min(11.4vw,18.2vh),184px)/.87 Title,Impact,Arial;transform:skew(-9deg);margin:4vh 0 0 -.02em;letter-spacing:-.024em}
+h1 span,#wallet,.gold{color:#ffc231}
+p{color:#ecf5ff;font-size:clamp(14px,1.3vw,21px);font-weight:500;line-height:1.48;margin:3.6vh 0}
+.row button{min-height:52px;font-size:16px;padding:15px 22px}
+.primary{color:#13233b;background:#ffbf22;border-color:#ffca43;box-shadow:0 4px #ce7414}
+.primary:hover{background:#ffd358}
+#start{min-width:154px;font-size:18px}
+#start:enabled:before{content:'';border:solid transparent;border-width:8px 0 8px 13px;border-left-color:currentColor;margin-right:4px}
+footer{position:absolute;left:7%;bottom:5%;font-size:13px}
+footer b{background:#ed4b25;padding:5px 8px;border-radius:5px}
+footer i{height:2px;width:32px;background:white;position:relative}
+footer i:before,footer i:after{content:'';width:6px;height:6px;border-radius:50%;background:white;position:absolute;top:-2px}footer i:after{right:0}
+#cover.menu{background:#0713269c;display:grid;place-items:center}
+.menu main,.menu footer,.menu header{display:none}
+#panel{width:min(570px,94vw);max-height:95dvh;overflow:auto;touch-action:pan-y;background:#0d2036f7;border-radius:18px;padding:24px;box-shadow:0 12px 70px #0006;border:1px solid #7291b75c}
+#panel *{touch-action:pan-y}
+.nav,.line{justify-content:space-between}
+.nav{margin-bottom:15px}h2{font-size:39px;margin:0}
+.line{border-bottom:1px solid #ffffff21;padding:11px 0;font-size:14px}.line:last-child{border:0}
+small{display:block;color:#b8cde3;font:normal 13px/1.45 Arial;margin:5px 0}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-top:15px}
+#panel .grid button{background:#26415f}#panel .grid button:hover{background:#3e6487}
+#panel .primary{width:100%;font-size:17px}
+#panel canvas{width:100%;border-radius:10px}
+kbd{font:700 11px Arial;background:#ffffff23;border-radius:4px;padding:3px 5px}
+#hud{pointer-events:none;text-shadow:0 1px 4px #0006}
+#hud button,#pad{pointer-events:auto}
+.left,#stats,#guide,#hands,#toast,#aim{position:absolute}
+.left,#stats{top:16px;left:16px;gap:6px}
+#stats{right:16px;left:auto;line-height:1.55;font-size:14px;text-align:right;background:#0b1e33d9;padding:10px 15px;border-radius:10px}
+#guide,#hands,#toast,#aim{left:50%;transform:translateX(-50%);text-align:center}
+#hands,#guide,#toast{background:#0b1c32e6;padding:10px 15px;border-radius:12px}
+#guide{bottom:96px;max-width:94%;font-size:14px;line-height:1.5;width:max-content}
+#guide:empty,#toast:empty{display:none}
+#hands{bottom:22px;font-size:11px;letter-spacing:.13em}
+#hands span{border-radius:7px;border:1px solid #fff5;padding:7px 9px}
+#hands span.active,#touch .active{background:#ffc231;color:#102339}
+#bar{background:#62778b;width:142px;height:6px;border-radius:5px;margin-top:5px}
+#bar b{display:block;height:100%;background:#ffca37;border-radius:5px}
+#toast{top:17%;color:#ffc231}
+#aim{top:50%;width:7px;height:7px;background:white;border-radius:100%;box-shadow:0 0 3px 1px #000;transform:translate(-50%,-50%)}
+#touch{display:none}
+.touch #touch{display:block}.touch kbd{display:none}
+#touch button,#pad{position:absolute;padding:0;width:54px;height:54px;right:18px;bottom:20px;border-radius:50%;font-size:12px}
+#touch [data-key=Space]{bottom:85px;font-size:28px}
+#touch [data-key=KeyQ]{right:82px;font-size:20px}
+#touch [data-key=KeyE]{font-size:20px}
+#touch [data-key=KeyG]{right:82px;bottom:85px}
+#touch [data-key=KeyF]{bottom:150px}
+#touch [data-key=KeyR]{bottom:150px;right:82px}
+#pad{left:18px;width:116px;height:116px;background:#1022317a;border:2px solid #fff6;display:grid;place-items:center}
+#pad div{width:49px;height:49px;background:#ffffffe0;border-radius:50%;pointer-events:none}
+.touch #hands{padding:7px;bottom:8px}.touch #hands span{display:none}
+.touch #guide{bottom:62px;max-width:calc(100% - 284px);font-size:12px}
+@media(max-width:650px){
+ #cover:not(.menu){background:linear-gradient(0deg,#07182efc,#10243dc7 45%,transparent 82%)}
+ main{top:auto;transform:none;bottom:13%;left:6%}h1{font-size:min(22vw,12vh);margin:20px 0 0 4px}
+ header,header div{gap:4px}a,button,.left button{font-size:12px;padding:10px}
+ #start{min-width:130px}.row button{padding:10px 14px;font-size:14px;min-height:46px}
+ footer{font-size:11px;gap:7px}footer i{width:18px}p{margin:18px 0}
+ #panel{padding:16px}.line{font-size:13px}.left{top:9px;left:9px}
+ #stats{font-size:11px;right:9px;top:9px;padding:7px}
+ .touch #guide{bottom:215px;max-width:82%}.touch #hands{bottom:156px;left:24%}
+ #toast{font-size:12px;width:max-content;max-width:90%}
+}
+@media(max-height:500px){
+ header{top:10px}footer{display:none}
+ main{top:55%;transform:translateY(-50%);bottom:auto}
+ h1{font-size:16vh;margin:10px 0 0}p{margin:12px 0;font-size:13px}
+ button,a,#start,.row button{min-height:0;font-size:13px;padding:10px 14px}
+ .touch #guide{bottom:54px;max-width:48%}#toast{top:21%;font-size:12px}
+ #panel{padding:14px 20px}
+}

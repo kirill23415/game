@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>На зацепе · Игры Кирилла</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world"></canvas>
+<div id="cover">
+ <header>
+  <a href="../../index.html"><svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></svg>Игры Кирилла</a>
+  <div><button id="audio">Звук вкл.</button><button id="quality">Графика</button></div>
+ </header>
+ <main id="title">
+  <div class="brand"><i></i><i></i><i></i> ГОРОДСКАЯ ПЕСОЧНИЦА</div>
+  <h1>НА<br><span>ЗАЦЕПЕ</span></h1>
+  <p>Цепляйся за вагоны, покоряй крыши<br>и собирай жетоны над городом.</p>
+  <div class="row"><button class="primary" id="start" disabled>Загрузка…</button><button data-page="controls">Управление</button></div>
+ </main>
+ <footer id="route"><b>М2</b> Депо <i></i> Центральная <i></i> Маяк</footer>
+ <section hidden id="panel"></section>
+</div>
+<div id="hud" hidden>
+ <div class="left"><button data-page="pause" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M8 3v18M16 3v18" style="stroke-width:5"/></svg></button><button data-page="map">Карта <kbd>M</kbd></button><button data-page="shop" id="wallet"></button></div>
+ <div id="stats"></div><div id="aim"></div><div id="toast"></div>
+ <div id="guide"></div>
+ <div id="hands"><span id="l">Л</span><div><label id="handtext">ХВАТ</label><div id="bar"><b></b></div></div><span id="r">П</span></div>
+ <div id="touch">
+  <div id="pad"><div></div></div>
+  <button data-key="KeyQ">Л</button><button data-key="KeyE">П</button>
+  <button data-key="Space">↑</button><button data-key="KeyR">Упасть</button><button data-key="KeyG">Крюк</button><button data-key="KeyF">Войти</button>
+ </div>
+</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
