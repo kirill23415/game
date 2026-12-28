@@ -78,6 +78,70 @@ function commuters(scene){
  }
  batch(scene,a,68)
 }
+// Reuse a small instance pool for sparks, flame tongues and embers.
+function discharge(scene){
+ const count=220,particles=new T.InstancedMesh(new T.OctahedronGeometry(1),flat(0xffffff),count)
+ particles.castShadow=false;particles.frustumCulled=false;particles.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ scene.add(particles)
+ const halo=new T.Sprite(new T.SpriteMaterial({map:texture(64,64,c=>{
+  const grad=c.createRadialGradient(32,32,0,32,32,32)
+  grad.addColorStop(0,'#fffce6');grad.addColorStop(.2,'#ffbe69af');grad.addColorStop(1,'#ff550000')
+  c.fillStyle=grad;c.fillRect(0,0,64,64)
+ }),transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+ scene.add(halo)
+ const pivot=new T.Object3D(),col=new T.Color(),src=V(),dir=V(),seed=rand(1476)
+ const seeds=Array.from({length:72},()=>[seed(),seed(),seed(),seed()])
+ let used=0
+ function particle(x,y,z,w,dx,dy,dz,color){
+  if(used>=count)return
+  pivot.position.set(x,y,z);dir.set(dx,dy,dz)
+  pivot.scale.set(w,dir.length(),w)
+  pivot.quaternion.setFromUnitVectors(up,dir.normalize());pivot.updateMatrix()
+  particles.setMatrixAt(used,pivot.matrix);particles.setColorAt(used++,col.set(color))
+ }
+ return (g,trains,lite)=>{
+  used=0;halo.visible=false
+  for(const q of g.pantos){
+   if(!q)continue
+   const car=trains[q.id],model=car.userData.panto
+   model.set(q)
+   if(!q.power&&!q.heat)continue
+   model.shoe.getWorldPosition(src)
+   const {x,y,z}=src,t=q.time,wind=-g.cars[q.id].v*.023
+   if(q.id===g.focus){
+    halo.visible=true;halo.position.copy(src);halo.scale.setScalar(2.1+q.heat)
+    halo.material.opacity=(.44+.08*sin(t*25))*max(q.heat,q.power)
+   }
+   const sparks=lite?42:68
+   for(let i=0;i<sparks&&q.power;i++){
+    const [a,b,c,d]=seeds[i],life=.24+a*.43,u=(t/life+b)%1,age=u*life
+    const angle=2*pi*c+Math.floor(t/life+b)*2.4
+    const speed=4.4+d*5.1,dx=speed*cos(angle)+wind,dy=2.5+5*a,dz=speed*sin(angle)
+    const size=(1-u*u)*q.power
+    particle(x+dx*age,y+.08+dy*age-12*age*age,z+dz*age,.041*size,
+     dx*.038*size,(dy-24*age)*.038*size,dz*.038*size,u<.24?0xffffef:u<.68?0xffe02c:0xff7610)
+   }
+   const fire=q.heat**.62
+   for(let i=0;i<(lite?12:24)&&fire;i++){
+    const [a,b,c,d]=seeds[i],u=(t*(1.55+d)+a)%1,f=(1-u)*fire
+    const px=x+(b-.5)*.66+u*wind*.4+.13*sin(t*10+a*18)*u
+    const py=y+u*(1.1+c)*fire,pz=z+(d-.5)*1.36
+    particle(px,py,pz,.31*f,wind*.18*f,(.53+c*.37)*f,.12*f*sin(b*15+t*8),u<.22?0xffea60:u<.54?0xff8910:0xff3c0b)
+   }
+   if(q.power){
+    const steps=8
+    let a=x,b=y,c=z
+    for(let j=1;j<=steps;j++){
+     const u=j/steps,x1=x+sin(u*pi)*sin(t*49+j*14)*.13,y1=y+(7.49-y)*u,z1=z+(g.cars[q.id].z-z)*u
+     particle((x1+a)/2,(y1+b)/2,(z1+c)/2,.045*q.power,(x1-a)*.86,(y1-b)*.86,(z1-c)*.86,0xd1faff)
+     a=x1;b=y1;c=z1
+    }
+   }
+  }
+  particles.count=used;particles.visible=used>0
+  if(used){particles.instanceMatrix.needsUpdate=true;particles.instanceColor.needsUpdate=true}
+ }
+}
 export function makeView(canvas,g){
  const render=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.06,460)
@@ -90,8 +154,8 @@ export function makeView(canvas,g){
  })}))
  sky.castShadow=false
  const cloud=group(),cm=flat(0xffffff),random=rand(324)
- for(let i=0;i<70;i++){
-  const x=random()*700-350,z=random()*500-250,y=random()*65+37
+ for(let i=0;i<200;i++){
+  const x=random()*2100-1050,z=random()*500-250,y=random()*65+37
   for(let j=0;j<4;j++)box(cloud,cm,x+j*8,y+random()*4,z+random()*6,17,random()*5+2,9).castShadow=false
  }
  batch(scene,cloud,110)
@@ -102,8 +166,9 @@ export function makeView(canvas,g){
  sun.shadow.camera.updateProjectionMatrix()
  sun.shadow.bias=-.00024;sun.shadow.normalBias=.035
  render.shadowMap.type=T.PCFShadowMap
- landscape(scene);commuters(scene)
+ const animateCity=landscape(scene);commuters(scene)
  const trains=g.cars.map(b=>vehicle(scene,b.type,b.index))
+ const effects=discharge(scene),shot=V(),lookAt=V(),closeCam=new T.PerspectiveCamera()
  const token=marks.map(m=>{
   const a=group(scene,m.x,m.y,m.z)
   mesh(a,new T.TorusGeometry(.66,.084,7,22),flat(0xffcd24))
@@ -124,7 +189,9 @@ export function makeView(canvas,g){
  }
  function paint(k,title=false){
   const {yaw,pitch,p,cars,inside,doll,hook,t}=g
+  animateCity(t)
   for(const b of cars)trains[b.id].position.set(b.x,0,b.z)
+  effects(g,trains,view.lite)
   token.forEach((a,i)=>{a.visible=!g.items.visited.includes(i);a.position.y=marks[i].y+.17*sin(3*t+i);a.rotation.y=t*1.9})
   const list=solids.concat(cars)
   let distance=inside?13.2:doll?5:view.distance
@@ -141,14 +208,22 @@ export function makeView(canvas,g){
    camera.position.copy(target).addScaledVector(direction,distance)
    camera.rotation.set(-pitch,-yaw,0,'YXZ')
   }
+  if(g.focus!==null&&!title){
+   const car=cars[g.focus],blend=g.zoom*g.zoom*(3-2*g.zoom)
+   const size=max(1,.63/camera.aspect)
+   lookAt.set(car.x-.13,6.54,car.z)
+   shot.set(car.x-2.83*size,7.68,car.z+g.side*4.64*size)
+   closeCam.position.copy(shot);closeCam.lookAt(lookAt)
+   camera.position.lerp(shot,blend);camera.quaternion.slerp(closeCam.quaternion,blend)
+  }
   const speed=abs((inside||p.surface||g.hold?.b)?.v||0)
   const fov=65+min(10,speed*.29)
   if(fov!==camera.fov){camera.fov=fov;camera.updateProjectionMatrix()}
   sky.position.copy(camera.position)
   sun.target.position.copy(target);sun.position.copy(target).add(V(49,84,38))
-  draw(g,k,title||inside||distance<1.04)
+  draw(g,k,title||inside||distance<1.04||g.zoom>.55)
   const {high}=floorAt(list,p.x,p.y+.15,p.z)
-  shade.visible=!inside&&!title;shade.position.set(p.x,high+(high?.055:.36),p.z)
+  shade.visible=!inside&&!title&&g.zoom<.55;shade.position.set(p.x,high+(high?.055:.36),p.z)
   rope.visible=!!hook
   if(hook){
    const v=V(hook.x,hook.y,hook.z),a=target.clone().add(V(.38*cos(yaw),-.23,.38*sin(yaw)))

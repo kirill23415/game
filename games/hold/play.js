@@ -1,4 +1,4 @@
-import {clamp,mix,atan2,sin,cos,abs,max,min,hypot,PI,places,names,stops,within,bed,solids,marks,movers,moving,nearby,rayBox,floorAt} from './world.js'
+import {clamp,mix,atan2,sin,cos,abs,max,min,hypot,PI,places,names,stops,limit,localLine,fastLine,within,bed,solids,marks,movers,moving,nearby,rayBox,floorAt} from './world.js'
 export const links=[[0,1],[1,2],[1,3],[3,4],[1,5],[5,6],[0,7],[7,8],[0,9],[9,10]]
 const skeleton=[[0,.93],[0,1.48],[0,1.87],[-.43,1.16],[-.49,.86],[.43,1.16],[.49,.86],[-.18,.55],[-.21,.17],[.18,.55],[.21,.17]]
 const bones=[...links,[0,2],[3,5],[7,9],[0,3],[0,5],[7,1],[9,1]].map(([a,b],i)=>[a,b,hypot(skeleton[a][0]-skeleton[b][0],skeleton[a][1]-skeleton[b][1]),i<10?1:.21])
@@ -48,12 +48,79 @@ function snap(p,b,nx,nz,gap){
 export function create(data={},event=()=>{}){
  const items={coins:180,visited:[],record:0,ride:0,glove:false,boots:false,charges:5,...data}
  const g={items,t:0,cars:movers(0),yaw:0,pitch:.16,p:null,last:0,spawn:0,checkpoint:null,inside:null,doll:null,hold:null,hook:null,energy:100,lag:0,step:0,grips:0,cool:0,chain:0}
+ g.offset=0
+ g.pantos=g.cars.map(b=>b.type==='bus'?null:{id:b.id,angle:0,velocity:0,power:0,heat:0,time:0})
+ function resetAction(){
+  g.focus=null;g.shaking=null;g.tap=0;g.zoom=0;g.crackle=0
+ }
+ function target(){
+  const {p,inside,doll,hold}=g
+  if(doll)return null
+  const ride=inside||hold?.b||p.surface
+  if(moving(ride))return ride.type==='bus'?null:ride
+  if(!p.ground||p.y>6)return null
+  let best=null,distance=10.5
+  for(const b of g.cars){
+   if(b.type==='bus')continue
+   const d=hypot(b.x-p.x,b.z-p.z)
+   if(d<distance){best=b;distance=d}
+  }
+  return best
+ }
+ function rock(dt,k){
+  const next=k.has('KeyT')||g.tap>0?target():null
+  g.tap=max(0,g.tap-dt)
+  g.shaking=next?.id??null
+  if(next){
+   if(g.focus!==next.id){
+    g.focus=next.id;g.side=g.p.z<next.z?-1:1
+   }
+   g.zoom=min(1,g.zoom+dt*4)
+   g.crackle-=dt
+   if(g.crackle<=0){event('arc');g.crackle=.13+.045*sin(g.t*19)}
+  }else{
+   g.crackle=0
+   g.zoom=max(0,g.zoom-dt*3)
+   if(!g.zoom||g.doll||abs(g.cars[g.focus].x-g.p.x)>18)resetAction()
+  }
+  for(const q of g.pantos){
+   if(!q)continue
+   const on=q.id===g.shaking
+   if(!on&&!q.power&&!q.heat&&!q.angle)continue
+   q.time+=dt
+   q.power=clamp(q.power+dt*(on?4:-2.6),0,1)
+   q.heat=clamp(q.heat+dt*(on?1.6:-1.3),0,1)
+   const force=on?.48*sin(13*q.time)*(.4+.6*q.power):0
+   q.velocity+=((force-q.angle)*220-q.velocity*15)*dt
+   q.angle+=q.velocity*dt
+   if(!on&&!q.heat&&abs(q.angle)+abs(q.velocity)<.002)q.time=q.angle=q.velocity=0
+  }
+ }
+ function platform(){
+  const {p}=g
+  if(g.doll||g.inside||g.hold||!p.ground||abs(p.y-1.24)>.1)return null
+  const i=stops.findIndex(x=>abs(x-p.x)<=32)
+  if(i<0)return null
+  const north=p.z>=-16&&p.z<=-8
+  if(!north&&(p.z<2||p.z>10))return null
+  const service=north?fastLine:localLine
+  const eta=service.eta(g.t+g.offset,i)
+  return {i,north,eta,service:north?'Сапсан':'Электричка',here:!eta}
+ }
+ function waitForTrain(stop){
+  if(!Number.isFinite(stop.eta)){note('Сапсан здесь не останавливается');return}
+  // Only advance transit time. Timers, physics and controls stay continuous.
+  g.offset+=stop.eta+.01;g.cars=movers(g.t+g.offset)
+  resetAction()
+  note(names[stop.i]+' · '+stop.service);event('door')
+ }
  const save=()=>event('save',items)
  const note=s=>event('note',s)
  function jumpTo(i=0,checkpoint=false){
+  resetAction()
   const [,x,y,z,a]=checkpoint&&g.checkpoint?g.checkpoint:places[i]
   if(!checkpoint){g.spawn=i;g.checkpoint=null}
-  g.p={x,y,z,a,vx:0,vy:0,vz:0,ground:true,surface:null};g.energy=100;g.yaw=a;g.pitch=checkpoint?.15:i===6?-.117:i===4?-.31:i===3?-.14:.15
+  g.p={x,y,z,a,vx:0,vy:0,vz:0,ground:true,surface:null};g.energy=100;g.yaw=a;g.pitch=checkpoint?.15:z===-10.65?-.117:i===4?-.31:i===3?-.14:.15
   g.doll=g.hold=g.inside=g.hook=null;g.latch=g.rest=g.cool=g.lift=0;g.chain=0;g.air=0;g.grips=0;event('pop')
  }
  jumpTo()
@@ -73,6 +140,8 @@ export function create(data={},event=()=>{}){
   event('pop')
  }
  function nearCar(){
+  const stop=platform()
+  if(stop&&stop.here)return g.cars.filter(b=>b.type===(stop.north?'sapsan':'local')).sort((a,b)=>abs(a.x-g.p.x)-abs(b.x-g.p.x))[0]
   return g.cars.find(b=>b.type!=='express'&&b.wait>.1&&within(b,g.p.x,g.p.z,4)&&g.p.y<b.top+1)
  }
  function seat(){
@@ -85,8 +154,12 @@ export function create(data={},event=()=>{}){
    p.x=b.type==='sapsan'?clamp(b.x,center-24,center+24):b.x
    p.y=b.type==='bus'?0:1.24;p.surface=null;p.ground=true;g.inside=null;g.yaw=b.type==='local'?PI:0;g.pitch=.13
   }else{
+   const stop=platform()
+   if(stop&&!stop.here){waitForTrain(stop);return}
    const b=nearCar();if(!b){note('Подойди к транспорту на остановке');return}
-   g.inside=b;g.hold=g.hook=null;g.grips=0;g.rideFrom=b.from;g.yaw=b.type==='sapsan'?-2.12:1.12;g.pitch=.24
+   g.inside=b;g.hold=g.hook=p.surface=null;g.grips=0;g.rideFrom=b.from
+   const forward=stops[names.indexOf(b.next)]>b.x
+   g.yaw=b.type==='sapsan'?(forward?2.12:-2.12):(forward?1.12:-1.12);g.pitch=.24
    p.vx=p.vy=p.vz=0
   }
   event('door')
@@ -96,6 +169,7 @@ export function create(data={},event=()=>{}){
   if(code==='KeyX'){jumpTo(g.spawn,true);return}
   if(code==='KeyR'){if(g.doll)recover();else fall();return}
   if(g.doll)return
+  if(code==='KeyT'){if(target())g.tap=.32;else note('Рядом нет поезда');return}
   if(code==='KeyF'){seat();return}
   if(g.inside)return
   if(code==='KeyG'){
@@ -137,7 +211,7 @@ export function create(data={},event=()=>{}){
   if(!g.doll&&Math.floor(g.p.y)>items.record){items.record=Math.floor(g.p.y);save()}
   g.t+=dt;g.cool-=dt;g.lift=max(0,g.lift-dt)
   const p=g.p,old=g.cars,list=nearby(p.x,p.z,6)
-  g.cars=movers(g.t)
+  g.cars=movers(g.t+g.offset)
   for(const b of g.cars){
    const dx=b.x-old[b.id].x
    if(abs(dx)>10){
@@ -154,12 +228,10 @@ export function create(data={},event=()=>{}){
     if(g.chain>=50){items.coins+=15;items.ride+=50;g.chain-=50;save();note('50 м на транспорте · +15 ₽')}
    }
   }
+  rock(dt,k)
   list.push(...g.cars)
   if(g.inside){
    const b=g.inside
-   if(b.type==='sapsan'&&b.next==='Тоннель'){
-    jumpTo(1);g.p.z=-10.65;g.yaw=PI;note('Депо · конечная');return
-   }
    p.x=b.x;p.z=b.z;p.y=1.28;p.a=g.yaw
    if(b.wait>0&&b.from!==g.rideFrom){items.coins+=25;g.rideFrom=b.from;note(b.from+' · +25 ₽');event('door');save()}
    return
@@ -167,7 +239,7 @@ export function create(data={},event=()=>{}){
   if(g.doll){
    g.down+=dt;tumble(g.doll,list,dt)
    const q=g.doll[0];p.x=q.x;p.y=q.y;p.z=q.z
-   if(p.y< -1||abs(p.x)>291||abs(p.z)>127){jumpTo(g.spawn,true);return}
+   if(p.y< -1||abs(p.x)>limit+6||abs(p.z)>127){jumpTo(g.spawn,true);return}
    if(g.down>4.5&&g.down%1<dt)recover()
    if(g.down>10)jumpTo(g.spawn,true)
    return
@@ -209,7 +281,7 @@ export function create(data={},event=()=>{}){
    else{p.vx=dx*26/d;p.vy=dy*26/d+1.6;p.vz=dz*26/d;p.ground=false}
   }
   const ox=p.x,oy=p.y,oz=p.z
-  p.x=clamp(p.x+p.vx*dt,-285,285);p.z=clamp(p.z+p.vz*dt,-123,123)
+  p.x=clamp(p.x+p.vx*dt,-limit,limit);p.z=clamp(p.z+p.vz*dt,-123,123)
   p.y+=p.vy*dt
   let floor=bed(p.x,p.z),base=null
   for(const b of list){
@@ -244,5 +316,5 @@ export function create(data={},event=()=>{}){
    if(p.ground)g.checkpoint=[m.name,m.x,p.y,m.z,g.yaw]
   })
  }
- return Object.assign(g,{jumpTo,tick,trigger,save,nearCar})
+ return Object.assign(g,{jumpTo,tick,trigger,save,nearCar,platform,target})
 }

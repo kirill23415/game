@@ -1,12 +1,20 @@
 import {T,group,mesh,box,flat,lit,face,texture,batch,bake,rod,pi} from '../south/shape.js'
-import {solids,stops,names,rand,abs,sin,cos,river} from './world.js'
+import {solids,stops,names,rand,abs,sin,cos,river,limit,bypass,stationColors,fastStops} from './world.js'
 const navy=0x203449,white=0xf4f4e5,yellow=0xffbf29,black=0x182430,orange=0xf04a1b
-const label=(word,color='#183250',fg='#fff9e6')=>flat(0xffffff,{map:texture(512,96,(c,w,h)=>{
+const labels=new Map()
+function label(word,bg,fg){
+ const key=[word,bg,fg].join("|")
+ if(!labels.has(key))labels.set(key,makeLabel(word,bg,fg))
+ return labels.get(key)
+}
+const makeLabel=(word,color='#183250',fg='#fff9e6')=>flat(0xffffff,{map:texture(512,96,(c,w,h)=>{
  c.fillStyle=color;c.fillRect(0,0,w,h);c.fillStyle=fg;c.font='bold 62px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(word,w/2,51,w-30)
 })})
-// The two insulated arms meet the contact strip at the height of the wire.
+// Each car owns one articulated model. Mounts stay fixed while the links flex.
 function pantograph(parent,h,dir){
- const part=group(),frame=group(),ink=lit(black),metal=lit(0x657787),red=lit(0xd93c24)
+ const part=group(parent),frame=group(),lower=group(),upper=group(),shoe=group()
+ const ink=lit(black),metal=lit(0x657787),red=lit(0xd93c24)
+ part.rotation.y=dir>0?0:pi
  const B=(m,...v)=>box(frame,m,...v)
  for(const z of [-.55,.55]){
   for(const x of [-1,1]){
@@ -16,16 +24,26 @@ function pantograph(parent,h,dir){
   B(metal,0,h+.47,z,2.68,.13,.135)
  }
  B(ink,-.97,h+.58,0,.21,.18,1.35)
+ const rise=6.08-h-.6
  for(const s of [-1,1]){
-  rod(frame,red,[-.97,h+.6,s*.44],[1.18,6.08,s*.28],.083)
-  rod(frame,ink,[1.18,6.08,s*.28],[-.68,7.28,s*.35],.067)
-  rod(frame,metal,[.18,h+.5,s*.52],[.8,6.05,s*.25],.041)
-  rod(frame,metal,[-.81,7.38,.83*s],[-.81,7.18,1.13*s],.039)
-  B(ink,-.68+s*.137,7.425,0,.094,.093,1.77)
+  rod(lower,red,[0,0,s*.44],[2.15,rise,s*.28],.083)
+  rod(lower,metal,[.12,-.05,s*.52],[1.94,rise-.07,s*.25],.042)
+  rod(upper,ink,[0,0,s*.28],[-1.86,1.2,s*.35],.067)
+  rod(shoe,metal,[-.13,.06,.83*s],[-.13,-.14,1.13*s],.039)
+  box(shoe,ink,s*.137,.105,0,.094,.093,1.77)
  }
- rod(frame,ink,[1.18,6.08,-.4],[1.18,6.08,.4],.128)
- B(metal,-.68,7.32,0,.44,.12,1.37)
- part.add(bake(frame));part.rotation.y=dir>0?0:pi;parent.add(part)
+ rod(lower,ink,[2.15,rise,-.4],[2.15,rise,.4],.128)
+ box(shoe,metal,0,0,0,.44,.12,1.37)
+ bake(lower);bake(upper);bake(shoe)
+ part.add(bake(frame),lower);lower.add(upper);upper.add(shoe)
+ lower.position.set(-.97,h+.6,0);upper.position.set(2.15,rise,0);shoe.position.set(-1.86,1.24,0)
+ parent.userData.panto={shoe,set(q){
+  const bend=.38*abs(q.angle)+.044*q.power
+  lower.rotation.set(q.angle,0,-bend)
+  upper.rotation.z=1.46*bend
+  shoe.rotation.z=-.46*bend
+  shoe.rotation.x=-q.angle
+ }}
 }
 function falcon(scene,index){
  const root=group(scene),a=group(),nose=index===0||index===4
@@ -80,7 +98,7 @@ function falcon(scene,index){
  for(const o of body.children)o.material.side=T.DoubleSide
  if(index===0)body.rotation.y=pi
  root.add(body)
- if(index===1||index===3)pantograph(root,4.22,index===1?1:-1)
+ pantograph(root,4.22,index%2?1:-1)
  return root
 }
 export function vehicle(scene,type,index){
@@ -145,7 +163,7 @@ export function vehicle(scene,type,index){
   if(!nose||j!==dir)B(black,j*(w/2-.15),2.4,0,.22,h-.91,d-.19)
   L(0xffebb1,0,h-.42,j*1.18,w-.4,.052,.083)
  }
- if(!bus&&!nose)pantograph(root,h,index===1?1:-1)
+ if(!bus)pantograph(root,h,index%2?1:-1)
  root.add(bake(a));return root
 }
 export function landscape(scene){
@@ -155,46 +173,79 @@ export function landscape(scene){
  const plane=(c,x,z,w,d,y=0)=>B(c,x,y-.07,z,w,.14,d)
  const sign=(s,x,y,z,w,h,a=0,col,fg)=>face(scene,label(s,col,fg),x,y,z,w,h,a)
  const shadow=(x,z,w,d,y)=>plane(0x66786b,x+.22,z+.11,w+.76,d+.61,y+.007)
- B(0x37a0b4,0,-2.9,0,1900,.4,1900)
- B(0x82ad66,-113,-2.56,0,394,5.12,272);B(0x91b565,216,-2.56,0,188,5.12,272)
+ const edge=limit+90,span=edge*2
+ B(0x37a0b4,0,-2.9,0,span+520,.4,1900)
+ B(0x82ad66,(84-edge)/2,-2.56,0,edge+84,5.12,272)
+ B(0x91b565,(122+edge)/2,-2.56,0,edge-122,5.12,272)
  const peak=new T.ConeGeometry(1,1,6)
- for(const s of [-1,1])for(let i=0;i<31;i++){
-  const x=-370+i*25,z=s*(179+random()*100),h=19+random()*63
+ for(const s of [-1,1])for(let x=-edge;x<edge;x+=25){
+  const z=s*(175+random()*87),h=19+random()*63
   const mountain=mesh(src,peak,base,x,h*.43-5,z,51,h,41);mountain.tint=0x608479
  }
  for(const z of [23,-75,75]){
-  plane(0x58646d,0,z,592,12,.016)
-  for(let x=-285;x<286;x+=7)plane(0xedefdc,x,z,3,.12,.038)
-  for(const s of [-1,1])plane(0xb9b6aa,0,z+s*5.58,590,1.02,.057)
+  plane(0x58646d,0,z,span,12,.016)
+  for(let x=-edge;x<edge;x+=7)plane(0xedefdc,x,z,3,.12,.038)
+  for(const s of [-1,1])plane(0xb9b6aa,0,z+s*5.58,span,1.02,.057)
  }
- for(const x of [-245,-139,-86,80,136,185,255]){
+ for(const x of [-245,-139,-86,80,136,185,255,...stops.filter(x=>abs(x)>300).map(x=>x+58)]){
   plane(0x596472,x,-36,8,125,.011);plane(0x596472,x,64,8,104,.011)
  }
- plane(0x686358,0,-3,630,14,.058)
- for(const z of [0,-6]){
-  for(let x=-303;x<304;x+=1.12)B(0x574e48,x,.117,z,.235,.122,2.68)
+ plane(0x686358,0,-3,span,14,.058)
+ plane(0x686358,0,bypass,span,7,.058)
+ for(const z of [0,-6,bypass]){
+  for(let x=-edge;x<edge;x+=1.12)B(0x574e48,x,.117,z,.235,.122,2.68)
   for(const j of [-1,1]){
-   B(0x313949,0,.198,z+j*.86,612,.185,.155)
-   B(0xb4b5aa,0,.31,z+j*.86,612,.049,.18)
+   B(0x313949,0,.198,z+j*.86,span,.185,.155)
+   B(0xb4b5aa,0,.31,z+j*.86,span,.049,.18)
   }
+  B(0x354453,0,7.49,z,span,.044,.044)
  }
- for(let x=-298;x<300;x+=31){
-  if(abs(x)<39)continue
-  B(0x41566a,x,4.34,-8.6,.21,8.68,.23);B(0x27384c,x,8.41,-4,.18,.2,10)
-  B(0x3a4958,x,7.94,-.3,.14,.95,.14)
+ for(let x=-edge;x<edge;x+=31){
+  if(!stops.some(s=>abs(x-s)<31)){
+   B(0x41566a,x,4.34,-8.6,.21,8.68,.23);B(0x27384c,x,8.41,-4,.18,.2,10)
+   B(0x3a4958,x,7.94,-.3,.14,.95,.14)
+  }
+  B(navy,x,4.1,-25,.19,8.2,.19);B(navy,x,8.15,-23.4,.2,.2,3.5)
  }
- for(const z of [0,-6])B(0x354453,0,7.49,z,600,.044,.044)
  for(const x of [84,122])B(0xa8a196,x,-1.44,0,1.6,2.82,266)
  for(const x of [88,100,112,119]){
-  for(const z of [23,-3])B(0x586778,x,-1.6,z,2,3,10)
+  for(const z of [23,-3,bypass])B(0x586778,x,-1.6,z,2,3,10)
  }
+ plane(0x9e9e8d,103,-14,38,16,.012)
+ const rotors=[],orchard=new T.IcosahedronGeometry(1,0)
  for(const [i,x] of stops.entries()){
+  const accent=stationColors[i],bg='#'+accent.toString(16).padStart(6,'0')
+  if(i===3){
+   plane(0x339965,x,-50,93,36,.04)
+   for(let k=-4;k<=4;k++)plane(0x419e68,x+k*10,-50,5,35,.05)
+   for(const k of [-1,1]){
+    plane(white,x,-50+k*16,88,.18,.08)
+    plane(white,x+k*44,-50,.18,32,.08)
+    for(const z of [-54,-46])B(white,x+k*44,1.6,z,.2,3.2,.2)
+    B(white,x+k*44,3.2,-50,.2,.2,8)
+   }
+   plane(white,x,-50,.2,32,.08)
+  }
+  if(i===8){
+   plane(0xe9cf83,x,-52,94,38,.04);plane(0x37afc6,x,-52,90,34,.065)
+   for(let j=0;j<28;j++)plane(0x87deef,x+random()*84-42,-66+random()*28,random()*5,.15,.09)
+  }
+  if(i===2||i===9){
+   for(let j=-5;j<=5;j++)for(let k=0;k<4;k++){
+    const u=x+j*9,z=-36-9*k,h=i===2?6+random()*6:4
+    B(0x825339,u,1.9,z,.52,3.8,.52)
+    const tree=mesh(src,i===2?peak:orchard,base,u,h*.6,z,3.3,i===2?h:2.7,3.3)
+    tree.tint=i===2?0x176853:k%2?0xffacac:0xb5cb4b
+   }
+  }
   for(const j of [-1,1]){
    const z=j>0?8.64:-14.6
+   const service=j>0?'1   ЭЛЕКТРИЧКА':fastStops.includes(i)?'2   САПСАН':'2   БЕЗ ОСТАНОВКИ'
+   for(const d of [-1,1])sign(service,x+11,2.48,z+d*.13,4.1,.74,d<0?pi:0,'#122338','#ffcc47')
    for(const k of [-1,1]){
     const u=x+k*9;B(navy,u,2.7,z,.16,3,.16);B(navy,u+4,2.7,z,.16,3,.16)
-    B(navy,u+2,3.65,z,6.26,1.45,.19)
-    for(const s of [-1,1])sign(names[i].toUpperCase(),u+2,3.68,z+s*.102,6.21,1.1,s<0?pi:0)
+    B(accent,u+2,3.65,z,6.26,1.45,.19)
+    for(const s of [-1,1])sign(names[i].toUpperCase(),u+2,3.68,z+s*.102,6.21,1.1,s<0?pi:0,bg)
     B(0xe9a535,u+2,3.01,z,6.31,.12,.22)
    }
    for(const k of [-29,-6,15,28]){
@@ -242,6 +293,18 @@ export function landscape(scene){
    }
    if(isK)sign('КАССЫ',x,3.91,z-d/2-.36,6.6,1.17,pi,'#c94421')
    if(isB||isT)sign(isT?'РАДИО':'МАЯК',x,h-3,z+d/2+.34,w*.87,1.57,0,'#213248')
+  }else if(type==='windmill'){
+   const rotor=group()
+   for(let j=0;j<3;j++){
+    const arm=group(rotor);arm.rotation.z=j*pi*2/3
+    box(arm,lit(white),0,5,0,.82,10,.34)
+    box(arm,lit(orange),0,10,0,.82,1.5,.34)
+   }
+   box(rotor,lit(navy),0,0,0,1.8,1.8,1.2)
+   bake(rotor);rotor.position.set(x,h,z+1.58);scene.add(rotor);rotors.push(rotor)
+  }else if(type==='chimney'){
+   for(let j=3;j<h;j+=6)B(0xe34c39,x,j,z,w+.15,2.65,d+.15)
+   B(black,x,h,z,w+.2,.43,d+.2)
   }else if(type==='platform'){
    const v=z>0?-1:1
    plane(0xdad3bd,x,z,w,d,h+.014)
@@ -250,7 +313,7 @@ export function landscape(scene){
    for(let i=-31;i<32;i+=4)plane(0xaca99b,x+i,z,.032,7,h+.024)
   }else if(type==='shelter'){
    for(let i=-7;i<=7;i+=7)B(navy,x+i,3,z,.22,3.53,.22)
-   B(orange,x,h,z,w+.11,.14,d+.13)
+   B(stationColors[stops.indexOf(x+18)],x,h,z,w+.11,.14,d+.13)
   }else if(type==='beam'||type==='footbridge'){
    for(const k of [-1,1])B(yellow,x+k*(w/2-.03),h-.12,z,.16,.25,d+.1)
   }else if(type==='pad'){
@@ -262,12 +325,13 @@ export function landscape(scene){
   }
  }
  const crown=new T.IcosahedronGeometry(1,0)
- for(let i=0;i<240;i++){
-  const x=random()*548-274,z=[-34,-89,83,118,30,-119][i%6]+random()*5
-  if(river(x)||solids.some(b=>x>b.l-2&&x<b.r+2&&z>b.n-2&&z<b.s+2))continue
+ for(let i=0;i<800;i++){
+  const x=random()*limit*2-limit,z=[-34,-89,83,118,30,-119][i%6]+random()*5
+  if(river(x)||z<0&&[2,3,8,9].some(i=>abs(x-stops[i])<51)||solids.some(b=>x>b.l-2&&x<b.r+2&&z>b.n-2&&z<b.s+2))continue
   const s=1.3+random()*1.6
   B(0x725447,x,1.57,z,.39,3.14,.39)
   const o=mesh(src,crown,base,x,3.72,z,s,s*1.37,s);o.tint=[0x348260,0x4e9143,0x94b743,0x42865d][i%4]
  }
- batch(scene,src,70)
+ batch(scene,src,85)
+ return t=>{for(const r of rotors)r.rotation.z=t*.68+r.position.x}
 }

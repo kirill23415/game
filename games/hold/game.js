@@ -1,6 +1,6 @@
 import {create} from './play.js'
 import {makeView} from './view.js'
-import {clamp,marks,places,solids,stops,moving,period,fastStops} from './world.js'
+import {clamp,marks,places,solids,stops,moving,fastStops,localPlace,fastPlace,limit,names,stationColors} from './world.js'
 const $=id=>document.getElementById(id)
 const canvas=$('world'),cover=$('cover'),panel=$('panel'),keys=new Set()
 const touch=navigator.maxTouchPoints>0
@@ -21,7 +21,22 @@ function tone(f,end,sec=.14,volume=.05,type='sine',delay=0){
  o.connect(a);a.connect(audio.destination);o.start(t);o.stop(t+sec+.001)
 }
 const sfx={step:[115,43,.097,.06],jump:[126,330,.18],thump:[102,21,.42,.21,'triangle'],land:[111,38,.14,.12],spring:[160,900,.39],grip:[351,122,.1,.066,'triangle'],pull:[207,451],zip:[1323,109,.31,.048,'triangle'],win:[692,1120,.34],pop:[428,713,.13,.03],door:[520,516,.32]}
+let burst
+function crackle(){
+ if(!sound||!audio||audio.state!=='running')return
+ if(!burst){
+  burst=audio.createBuffer(1,Math.floor(audio.sampleRate*.17),audio.sampleRate)
+  const noise=burst.getChannelData(0)
+  for(let i=0;i<noise.length;i++)noise[i]=(Math.random()*2-1)*(Math.random()>.98?1:.25)
+ }
+ const src=audio.createBufferSource(),gain=audio.createGain(),t=audio.currentTime
+ src.buffer=burst;src.playbackRate.value=.9+Math.random()*.7
+ gain.gain.setValueAtTime(.13,t);gain.gain.exponentialRampToValueAtTime(.002,t+.14)
+ src.connect(gain);gain.connect(audio.destination);src.start()
+ tone(205,68,.1,.04,'triangle')
+}
 function event(name,value){
+ if(name==='arc'){crackle();return}
  if(name==='save'){store('items',value);return}
  if(name==='note'){$('toast').textContent=value;toastUntil=g.t+2.4;return}
  if(sfx[name])tone(...sfx[name])
@@ -40,9 +55,19 @@ function toggle(key){
 }
 for(const id of ['audio','quality'])$(id).onclick=()=>toggle(id)
 const lock=()=>{if(touch||page||document.pointerLockElement)return;try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}}
-let drag=null,pad=null
+let drag=null,pad=null,press=null
+const shake=$('shake')
+shake.addEventListener('pointerdown',e=>{
+ if(page||press!==null)return
+ e.preventDefault();e.stopPropagation()
+ press=e.pointerId;shake.setPointerCapture(press)
+ keys.add('KeyT');g.trigger('KeyT')
+})
+for(const kind of ['pointerup','pointercancel','lostpointercapture'])shake.addEventListener(kind,e=>{
+ if(e.pointerId===press){keys.delete('KeyT');press=null}
+})
 function clear(){
- keys.clear();drag=pad=null;$('pad').firstElementChild.style.transform=''
+ keys.clear();drag=pad=press=null;$('pad').firstElementChild.style.transform=''
  for(const b of document.querySelectorAll('#touch button'))b.classList.remove('active')
 }
 function play(){
@@ -64,19 +89,35 @@ function buy(i){
  g.save();event('win');menu('shop')
 }
 function map(){
- const c=$('map').getContext('2d')
- c.scale(1.7,1.7);c.translate(295,130)
- c.fillStyle='#48685e';c.fillRect(-300,-140,600,280)
- c.fillStyle='#449fc2';c.fillRect(84,-140,38,280)
- c.fillStyle='#93a2a2';for(const z of [-75,23,75])c.fillRect(-300,z-5,600,10)
- c.fillStyle='#152b46';c.fillRect(-300,-9,600,12)
- for(const b of solids){c.fillStyle=b.type==='pad'?'#56ffc4':'#b6b9ab';c.fillRect(b.l,b.n,b.w,b.d)}
- for(const b of g.cars){c.fillStyle={local:'#ff6529',sapsan:'#fff',express:'#44cdeb',bus:'#d6ff00'}[b.type];c.fillRect(b.l,b.n,b.w,4)}
- const dot=(x,z,r,color)=>{c.beginPath();c.arc(x,z,r,0,6.29);c.fillStyle=color;c.fill()}
- marks.forEach((m,i)=>{if(!items.visited.includes(i))dot(m.x,m.z,5,'#ffca22')})
- c.font='bold 14px Arial';c.textAlign='center'
- places.forEach(([,x,y,z],i)=>{dot(x,z,10,'#152335');c.fillStyle='#fff';c.fillText(i+1,x,z+5)})
- c.strokeStyle='#fff';c.lineWidth=2.6;c.beginPath();c.arc(g.p.x,g.p.z,13,0,6.29);c.stroke()
+ const c=$('map').getContext('2d'),X=x=>512+x*490/limit,Y=z=>111+z*.74
+ c.fillStyle='#314b47';c.fillRect(0,0,1024,224)
+ c.fillStyle='#4889a1';c.fillRect(X(84),0,20,224)
+ c.fillStyle='#869ba1';for(const z of [-75,23,75])c.fillRect(0,Y(z),1024,6)
+ c.fillStyle='#92a79b'
+ for(const b of solids)if(Math.abs(b.z)>27)c.fillRect(X(b.l),Y(b.n),b.w*.5,b.d*.74)
+ c.fillStyle='#14293d';c.fillRect(0,92,1024,28)
+ c.fillStyle='#e78339';c.fillRect(X(stops[0]),111,X(stops.at(-1))-X(stops[0]),3)
+ c.fillStyle='#fff';c.fillRect(X(stops[0]),102,X(stops.at(-1))-X(stops[0]),2)
+ const dot=(x,y,r,color)=>{c.beginPath();c.arc(x,y,r,0,6.29);c.fillStyle=color;c.fill()}
+ c.textAlign='center';c.font='bold 20px Arial'
+ stops.forEach((x,i)=>{
+  const fast=fastStops.includes(i)
+  c.fillStyle='#91abad';c.fillRect(X(x)-1,79,2,31)
+  dot(X(x),71,18,fast?'#ffbf22':'#e9f2fa');c.fillStyle='#13243b';c.fillText(i+1,X(x),78)
+ })
+ for(const b of g.cars){
+  c.fillStyle={local:'#ff6529',sapsan:'#fff',express:'#44cdeb',bus:'#d6ff00'}[b.type]
+  c.fillRect(X(b.l),Y(b.z)-3,b.w*.5,7)
+ }
+ marks.forEach((m,i)=>{if(!items.visited.includes(i))dot(X(m.x),Y(m.z),4,'#ffca22')})
+ c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(X(g.p.x),Y(g.p.z),14,0,6.29);c.stroke()
+}
+function stations(){
+ const button=(id,title)=>'<button data-jump="'+id+'">'+title+'</button>'
+ return '<canvas id="map" width="1024" height="224"></canvas><small>Белый круг — ты. Выбери станцию для перехода.</small>'+
+ '<div class="railTitle">Сапсан · путь 2</div><div class="rail fast">'+fastStops.map((i,j)=>button(fastPlace[j],names[i])).join('')+'</div>'+
+ '<div class="railTitle">Электричка · путь 1 · все 13 станций</div><div class="rail">'+names.map((n,i)=>button(localPlace[i],'<b style="background:#'+stationColors[i].toString(16).padStart(6,'0')+'">'+(i+1)+'</b>'+n)).join('')+'</div>'+
+ '<div class="railTitle">Другие места</div><div class="rail">'+[3,4,5].map(i=>button(i,places[i][0])).join('')+'</div>'
 }
 function menu(name){
  if(!name||name==='game'){play();return}
@@ -90,12 +131,12 @@ function menu(name){
  if(name==='pause'){
   html+='<p>Жетоны '+items.visited.length+' / '+marks.length+' · Рекорд высоты '+items.record+' м</p><button class="primary" data-page="game">Продолжить</button><div class="grid"><button data-page="map">Карта</button><button data-page="shop">Магазин</button><button data-page="controls">Управление</button><button id="respawn">Возродиться</button><button data-set="audio">'+$('audio').textContent+'</button><button data-set="quality">'+$('quality').textContent+'</button><a href="../../index.html">Игры Кирилла</a></div>'
  }else if(name==='map'){
-  html+='<canvas id="map" width="1003" height="442"></canvas><small>Белый круг — ты. Жёлтые точки — жетоны. Выбери, куда переместиться.</small><div class="grid">'+places.map(([n],i)=>'<button data-jump="'+i+'">'+(i+1)+' · '+n+'</button>').join('')+'</div>'
+  html+=stations()
  }else if(name==='shop'){
   html+='<p class="gold">'+items.coins+' ₽</p>'+shop.map(([key,n,d,price],i)=>'<div class="line"><div>'+n+'<small>'+d+(i===2?items.charges:'')+'</small></div><button data-buy="'+i+'" '+(items[key]===true||price>items.coins?'disabled':'')+'>'+(items[key]===true?'Куплено':price+' ₽')+'</button></div>').join('')+'<small>Жетон на крыше +90 ₽ · проезд в салоне +25 ₽ за остановку · на крыше или сбоку +15 ₽ за 50 м.</small>'
  }else{
-  const rows=touch?[['Джойстик','Двигайся и лезь вверх'],['Проведи по экрану','Осмотр'],['Л и П','Включить или отпустить хват'],['↑','Прыгнуть или оттолкнуться'],['Крюк','Подтянуться к прицелу'],['Войти','Посадка и выход на остановках'],['Упасть','Расслабиться или встать']]:[
-  ['W A S D · Shift','Идти · бежать'],['Мышь или стрелки','Осмотреться'],['ЛКМ / ПКМ или Q / E','Держаться левой / правой рукой'],['W S · A D','Лезть вверх, вниз или вбок'],['Пробел','Прыгнуть или оттолкнуться'],['G · F','Крюк · войти или выйти на остановке'],['R · X','Упасть или встать · возродиться'],['C · колесо мыши','Сменить вид · приблизить камеру'],['M · B · Esc','Карта · магазин · пауза']]
+  const rows=touch?[['Джойстик','Двигайся и лезь вверх'],['Проведи по экрану','Осмотр'],['Л и П','Включить или отпустить хват'],['↑','Прыгнуть или оттолкнуться'],['Крюк','Подтянуться к прицелу'],['Пантограф','Удерживай для раскачивания'],['Ждать / Войти','Пропуск ожидания и посадка'],['Упасть','Расслабиться или встать']]:[
+  ['W A S D · Shift','Идти · бежать'],['Мышь или стрелки','Осмотреться'],['ЛКМ / ПКМ или Q / E','Держаться левой / правой рукой'],['W S · A D','Лезть вверх, вниз или вбок'],['Пробел','Прыгнуть или оттолкнуться'],['T','Удерживай, чтобы раскачать пантограф'],['G · F','Крюк · дождаться поезда, войти или выйти'],['R · X','Упасть или встать · возродиться'],['C · колесо мыши','Сменить вид · приблизить камеру'],['M · B · Esc','Карта · магазин · пауза']]
   html+=rows.map(([a,b])=>'<div class="line"><span class="gold">'+a+'</span><div>'+b+'</div></div>').join('')+'<small>Двумя руками лезть легче. Целься крюком в стену на расстоянии до 52 м. У края крыши подтягивайся вверх. Жетоны сохраняют место возрождения.</small>'
  }
  panel.innerHTML=html;panel.scrollTop=0
@@ -107,7 +148,7 @@ document.addEventListener('click',e=>{
  const d=b.dataset
  if(d.page)menu(d.page)
  if(d.set)toggle(d.set)
- if(d.jump!==undefined){g.jumpTo(+d.jump);play()}
+ if(d.jump!==undefined){if(started)first=false;g.jumpTo(+d.jump);play()}
  if(d.buy!==undefined)buy(+d.buy)
  if(b.id==='respawn'){g.trigger('KeyX');play()}
 })
@@ -180,28 +221,37 @@ function update(){
  label('handtext',inside?'В САЛОНЕ':doll?'ПАДЕНИЕ':hold?'ДЕРЖИШЬСЯ':'ХВАТ')
  let hint=''
  const near=g.nearCar(),f=touch?'Войти':'F'
- const station=stops.findIndex(x=>Math.abs(p.x-x)<33&&p.z>=2&&p.z<11)
- const train=g.cars[1],phase=(t+28)%112
- const times=[[0],[28,84],[56]]
- const eta=station<0?0:Math.ceil(Math.min(...times[station].map(n=>(n-phase+112)%112)))
+ const stop=g.platform(),canWait=stop&&Number.isFinite(stop.eta)&&!stop.here
  if(inside)hint=inside.wait?inside.from+' · '+f+' — выйти · '+Math.ceil(inside.wait)+' с':'Следующая остановка — '+inside.next
  else if(doll)hint=touch?'Нажми «Встать»':'R — встать　·　X — возродиться'
  else if(hold){first=false;hint=touch?'Джойстик вверх — лезть':'W — вверх　·　A D — вбок　·　Пробел — прыжок'}
  else if(moving(b))hint=b.wait?'Отправление через '+Math.ceil(b.wait)+' с':'В пути · '+b.next
  else if(first&&t<11&&g.spawn===0)hint=(touch?'Нажми Л и П и веди джойстик вверх':'Удерживай обе кнопки мыши или Q + E и иди к вагону на W')+(near?'　·　'+f+' — в салон':'')
  else if(near)hint=f+' — в салон　·　'+Math.ceil(near.wait)+' с'
- else if(station>=0&&p.ground&&p.y<2)hint=train.wait&&train.x===stops[station]?'Электричка отправится через '+Math.ceil(train.wait)+' с':'Электричка через '+eta+' с　·　'+(touch?'Карта':'M — карта')
+
  else if(!touch&&t<22&&!first)hint='M — карта　·　G — крюк　·　R — упасть'
- const north=stops.findIndex(x=>Math.abs(p.x-x)<33&&p.z<=-8&&p.z>=-16)
  if(b?.type==='sapsan'&&!doll&&!hold)hint='Сапсан · '+hint
- else if(north>=0&&!doll&&!hold&&!inside&&p.ground){
-  const fast=g.cars.find(car=>car.type==='sapsan'&&car.index===2)
-  if(fast.wait&&fast.x===stops[north])hint='Сапсан · '+(near?f+' — в салон · ':'')+(north===0?'Конечная':'до отправления '+Math.ceil(fast.wait)+' с')
-  else hint='Сапсан через '+Math.ceil((fastStops[north]+period-t%period)%period)+' с'
+ if(stop){
+  const seconds=Math.ceil(stop.eta),countdown=seconds>=60?Math.floor(seconds/60)+' мин '+seconds%60+' с':seconds+' с'
+  if(!Number.isFinite(stop.eta))hint=names[stop.i]+' · Сапсан без остановки. Электричка на пути 1'
+  else if(canWait)hint=names[stop.i]+' · '+stop.service+' через '+countdown+' · '+(touch?'Ждать':'F — дождаться')
+  else if(near&&!(first&&t<11&&g.spawn===0))hint=names[stop.i]+' → '+near.next+' · '+f+' — в салон · '+Math.ceil(near.wait)+' с'
  }
+ const ready=g.target()
+ shake.hidden=!ready&&!g.zoom&&press===null
+ const active=g.shaking!==null
+ shake.setAttribute('aria-pressed',String(active))
+ const caption=active?'Отпусти, чтобы остановить':touch?'Зажми для раскачки':'Зажми T для раскачки'
+ if(shake.querySelector('small').textContent!==caption)shake.querySelector('small').textContent=caption
+ if(g.zoom>.25)hint=''
  if(g.latch>0&&hold)hint=touch?'Нажми Л и П, чтобы держаться':'Удерживай Q и E, чтобы не сорваться'
  label('guide',hint)
- if(touch){document.querySelector('[data-key=KeyF]').textContent=inside?'Выйти':'Войти';document.querySelector('[data-key=KeyR]').textContent=doll?'Встать':'Упасть'}
+ if(touch){
+  const action=document.querySelector('[data-key=KeyF]'),rag=document.querySelector('[data-key=KeyR]')
+  const use=inside?'Выйти':canWait?'Ждать':'Войти',pose=doll?'Встать':'Упасть'
+  if(action.textContent!==use)action.textContent=use
+  if(rag.textContent!==pose)rag.textContent=pose
+ }
  if(sound&&audio&&t>lastBell){
   const fast=g.cars.find(q=>Math.abs(q.v)>2&&Math.hypot(p.x-q.x,p.z-q.z)<16)
   if(fast){tone(83,42,.16,.047,'triangle');tone(107,64,.1,.035,'triangle',.086);lastBell=t+5/Math.abs(fast.v)}
