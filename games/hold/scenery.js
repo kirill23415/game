@@ -4,7 +4,87 @@ const navy=0x203449,white=0xf4f4e5,yellow=0xffbf29,black=0x182430,orange=0xf04a1
 const label=(word,color='#183250',fg='#fff9e6')=>flat(0xffffff,{map:texture(512,96,(c,w,h)=>{
  c.fillStyle=color;c.fillRect(0,0,w,h);c.fillStyle=fg;c.font='bold 62px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(word,w/2,51,w-30)
 })})
+// The two insulated arms meet the contact strip at the height of the wire.
+function pantograph(parent,h,dir){
+ const part=group(),frame=group(),ink=lit(black),metal=lit(0x657787),red=lit(0xd93c24)
+ const B=(m,...v)=>box(frame,m,...v)
+ for(const z of [-.55,.55]){
+  for(const x of [-1,1]){
+   B(ink,x,h+.24,z,.18,.36,.18)
+   for(const y of [.21,.32])B(red,x,h+y,z,.28,.056,.28)
+  }
+  B(metal,0,h+.47,z,2.68,.13,.135)
+ }
+ B(ink,-.97,h+.58,0,.21,.18,1.35)
+ for(const s of [-1,1]){
+  rod(frame,red,[-.97,h+.6,s*.44],[1.18,6.08,s*.28],.083)
+  rod(frame,ink,[1.18,6.08,s*.28],[-.68,7.28,s*.35],.067)
+  rod(frame,metal,[.18,h+.5,s*.52],[.8,6.05,s*.25],.041)
+  rod(frame,metal,[-.81,7.38,.83*s],[-.81,7.18,1.13*s],.039)
+  B(ink,-.68+s*.137,7.425,0,.094,.093,1.77)
+ }
+ rod(frame,ink,[1.18,6.08,-.4],[1.18,6.08,.4],.128)
+ B(metal,-.68,7.32,0,.44,.12,1.37)
+ part.add(bake(frame));part.rotation.y=dir>0?0:pi;parent.add(part)
+}
+function falcon(scene,index){
+ const root=group(scene),a=group(),nose=index===0||index===4
+ const B=(color,...v)=>box(a,lit(color),...v)
+ const ice=0xf3f6f2,red=0xde212e,blue=0x225ea2,glass=0x142d43
+ // Cross-sections from the coupling through the cab to the rounded tip.
+ const sections=nose?[[-7.95,1.66,4.22],[2.1,1.66,4.22],[3.36,1.61,4.09],[4.76,1.52,3.47],[5.74,1.36,2.73],[7.21,.97,2.22],[7.88,.66,1.98],[8,.35,1.71]]:[[-7.95,1.66,4.22],[7.95,1.66,4.22]]
+ function profile([x,w,h]){
+  const p=(y,z)=>[x,.68+y*(h-.68),w*z]
+  return [p(0,-.8),p(.12,-1),p(.252,-1),p(.32,-1),p(.47,-1),p(.827,-1),p(.935,-.92),p(1,-.68),p(1,.68),p(.935,.92),p(.827,1),p(.47,1),p(.32,1),p(.252,1),p(.12,1),p(0,.8)]
+ }
+ const surfaces=new Map()
+ function tri(c,...pts){if(!surfaces.has(c))surfaces.set(c,[]);surfaces.get(c).push(...pts.flat())}
+ const rings=sections.map(profile)
+ for(let j=1;j<rings.length;j++){
+  const l=rings[j-1],r=rings[j]
+  for(let i=0;i<16;i++){
+   const k=(i+1)%16,n=Math.min(i,14-i)
+   let c=n<=0?navy:n===2?blue:n===4&&j<=4?glass:n===6?red:ice
+   if(j===3||j===4){if(n>=5)c=glass}
+   if(j>=5&&n>=5)c=red
+   tri(c,l[i],r[i],l[k]);tri(c,l[k],r[i],r[k])
+  }
+ }
+ for(const ring of [rings[0],rings.at(-1)])for(let i=1;i<15;i++)tri(ice,ring[0],ring[i],ring[i+1])
+ for(const [c,pts] of surfaces){
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));geo.computeVertexNormals()
+  mesh(a,geo,lit(c))
+ }
+ B(black,-.8,.67,0,13.5,.49,2.44)
+ B(navy,-7.92,2.41,0,.46,3.18,2.96)
+ B(0x64768a,-1.5,4.24,0,6.83,.08,1.85)
+ for(const s of [-1,1]){
+  B(red,-2.84,2.18,s*1.664,9.45,.105,.027)
+  for(let x=-7;x<(nose?2:8);x+=1.64)B(ice,x,2.97,1.66*s,.176,1.36,.048)
+  for(const x of nose?[-6]:[-6,6]){
+   B(navy,x,2.4,s*1.671,1.27,2.88,.055)
+   B(ice,x,2.4,s*1.704,1.14,2.77,.05)
+   B(glass,x,2.99,s*1.735,.84,1.04,.04)
+   B(red,x,1.32,s*1.74,1.09,.16,.034)
+  }
+  face(root,label('С А П С А Н','#f1f3f2','#214a81'),index===0?2:-2,1.999,1.686*s,3.53,.36,s===1?0:pi)
+  if(nose){
+   B(glass,5.91,1.9,s*1.255,1.18,.32,.129).rotation.y=s*.25
+   box(a,flat(index===0?0xfff2a4:0xf62f28),5.96,1.92,s*1.332,.86,.132,.075).rotation.y=s*.25
+  }
+  for(const x of [-5.54,nose?3.61:5.54])for(const k of [-.73,.73])
+   rod(a,lit(black),[x+k,.64,1.07*s],[x+k,.64,1.4*s],.51)
+ }
+ const body=bake(a)
+ for(const o of body.children)o.material.side=T.DoubleSide
+ if(index===0)body.rotation.y=pi
+ root.add(body)
+ if(index===1||index===3)pantograph(root,4.22,index===1?1:-1)
+ return root
+}
 export function vehicle(scene,type,index){
+ if(type==='sapsan')return falcon(scene,index)
  const root=group(scene),a=group(),bus=type==='bus',express=type==='express',nose=bus||index===0||index===(express?3:2),dir=index===0&&!bus?-1:1
  const w=bus?11:16,d=bus?2.86:3.32,h=bus?3.5:express?4.28:4.4,paint=bus?0xd7ea36:express?0x008baf:orange
  const B=(col,...args)=>box(a,lit(col),...args),L=(col,...args)=>box(a,flat(col),...args)
@@ -65,6 +145,7 @@ export function vehicle(scene,type,index){
   if(!nose||j!==dir)B(black,j*(w/2-.15),2.4,0,.22,h-.91,d-.19)
   L(0xffebb1,0,h-.42,j*1.18,w-.4,.052,.083)
  }
+ if(!bus&&!nose)pantograph(root,h,index===1?1:-1)
  root.add(bake(a));return root
 }
 export function landscape(scene){

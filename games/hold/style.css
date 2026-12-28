@@ -88,3 +88,7 @@ kbd{font:700 11px Arial;background:#ffffff23;border-radius:4px;padding:3px 5px}
  .touch #guide{bottom:54px;max-width:48%}#toast{top:21%;font-size:12px}
  #panel{padding:14px 20px}
 }
+
+#speed{background:#fff;color:#152a44;box-shadow:0 4px #d73235}
+#speed:hover{background:#ffebdd}
+@media(max-width:500px){.row{gap:5px}.row button,#start{min-width:0;padding:8px;font-size:13px}#start:enabled:before{display:none}}

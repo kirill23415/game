@@ -1,6 +1,6 @@
 import {create} from './play.js'
 import {makeView} from './view.js'
-import {clamp,marks,places,solids,stops,moving} from './world.js'
+import {clamp,marks,places,solids,stops,moving,period,fastStops} from './world.js'
 const $=id=>document.getElementById(id)
 const canvas=$('world'),cover=$('cover'),panel=$('panel'),keys=new Set()
 const touch=navigator.maxTouchPoints>0
@@ -71,7 +71,7 @@ function map(){
  c.fillStyle='#93a2a2';for(const z of [-75,23,75])c.fillRect(-300,z-5,600,10)
  c.fillStyle='#152b46';c.fillRect(-300,-9,600,12)
  for(const b of solids){c.fillStyle=b.type==='pad'?'#56ffc4':'#b6b9ab';c.fillRect(b.l,b.n,b.w,b.d)}
- for(const b of g.cars){c.fillStyle={local:'#ff6529',express:'#44cdeb',bus:'#d6ff00'}[b.type];c.fillRect(b.l,b.n,b.w,4)}
+ for(const b of g.cars){c.fillStyle={local:'#ff6529',sapsan:'#fff',express:'#44cdeb',bus:'#d6ff00'}[b.type];c.fillRect(b.l,b.n,b.w,4)}
  const dot=(x,z,r,color)=>{c.beginPath();c.arc(x,z,r,0,6.29);c.fillStyle=color;c.fill()}
  marks.forEach((m,i)=>{if(!items.visited.includes(i))dot(m.x,m.z,5,'#ffca22')})
  c.font='bold 14px Arial';c.textAlign='center'
@@ -192,6 +192,13 @@ function update(){
  else if(near)hint=f+' — в салон　·　'+Math.ceil(near.wait)+' с'
  else if(station>=0&&p.ground&&p.y<2)hint=train.wait&&train.x===stops[station]?'Электричка отправится через '+Math.ceil(train.wait)+' с':'Электричка через '+eta+' с　·　'+(touch?'Карта':'M — карта')
  else if(!touch&&t<22&&!first)hint='M — карта　·　G — крюк　·　R — упасть'
+ const north=stops.findIndex(x=>Math.abs(p.x-x)<33&&p.z<=-8&&p.z>=-16)
+ if(b?.type==='sapsan'&&!doll&&!hold)hint='Сапсан · '+hint
+ else if(north>=0&&!doll&&!hold&&!inside&&p.ground){
+  const fast=g.cars.find(car=>car.type==='sapsan'&&car.index===2)
+  if(fast.wait&&fast.x===stops[north])hint='Сапсан · '+(near?f+' — в салон · ':'')+(north===0?'Конечная':'до отправления '+Math.ceil(fast.wait)+' с')
+  else hint='Сапсан через '+Math.ceil((fastStops[north]+period-t%period)%period)+' с'
+ }
  if(g.latch>0&&hold)hint=touch?'Нажми Л и П, чтобы держаться':'Удерживай Q и E, чтобы не сорваться'
  label('guide',hint)
  if(touch){document.querySelector('[data-key=KeyF]').textContent=inside?'Выйти':'Войти';document.querySelector('[data-key=KeyR]').textContent=doll?'Встать':'Упасть'}
@@ -212,7 +219,7 @@ function frame(now){
 settings()
 try{
  view=makeView(canvas,g);resize();window.addEventListener('resize',resize)
- $('start').disabled=false;label('start','Играть')
+ $('speed').disabled=false;$('start').disabled=false;label('start','Играть')
  requestAnimationFrame(frame)
 }catch(e){
  console.error(e);label('start','Ошибка запуска')

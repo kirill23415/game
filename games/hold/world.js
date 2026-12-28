@@ -6,7 +6,7 @@ const random=rand(683)
 export const solids=[],marks=[],stops=[-204,0,204],names=['Депо','Центральная','Маяк']
 export const places=[
  ['Центральная',0,1.24,5.2,0],['Депо',-204,1.24,5.2,0],['Маяк',204,1.24,5.2,0],
- ['Крыши',0,0,34,PI],['Телецентр',-70,0,-25,0],['Старый мост',76,0,23,PI/2]
+ ['Крыши',0,0,34,PI],['Телецентр',-70,0,-25,0],['Старый мост',76,0,23,PI/2],['Сапсан',-19.6,1.24,-10.65,PI]
 ]
 export function block(type,x,z,w,d,top,base=0,color=0){
  const o={type,x,z,w,d,top,base,color,l:x-w/2,r:x+w/2,n:z-d/2,s:z+d/2}
@@ -56,8 +56,8 @@ for(const x of [73,133]){
 }
 marks.push({x:133,z:23,y:25.25,name:'Над рекой'})
 for(const x of [244,264,-264]){
- block('tunnel',x,-3,20,17,9,6.6)
- for(const z of [5,-11])block('support',x,z,20,1,6.6)
+ block('tunnel',x,-3,20,17,9,8.1)
+ for(const z of [5,-11])block('support',x,z,20,1,8.1)
 }
 marks.push({x:252,z:-3,y:1.25,name:'Тоннель'})
 for(const x of [-23,-69,222,148])block('pad',x,32,5,5,.22)
@@ -79,11 +79,29 @@ function route(t,wait,move,ramp){
  const s=u<0?0:u<ramp?u*u/(2*ramp):u>move-ramp?move-ramp-(move-u)**2/(2*ramp):u-ramp/2
  return {x:a+v*s,v:v*clamp(min(u,move-u)/ramp,0,1),wait:max(0,-u),next:names[line[(idx+1)%4]],from:names[line[idx]]}
 }
+// Track 2 is reserved for the through express while the fast train is off map.
+export const fastStops=[17,0,53]
+export const period=68
+function fastLine(u){
+ const station=(i,until)=>({x:stops[i],wait:until-u,v:0,from:names[i],next:names[(i+2)%3]})
+ if(u<12)return station(1,12)
+ if(u<17||u>=63){
+  const first=u>=63,a=u-(first?63:12),v=68
+  const dist=a<2?a*a/4:a>3?3-(5-a)**2/4:a-1
+  return {x:(first?204:0)-v*dist,v:-v*min(1,a/2,(5-a)/2),next:names[first?1:0],wait:0}
+ }
+ if(u<25)return station(0,25)
+ if(u>=53)return station(2,63)
+ if(u>=29&&u<49)return {x:-510,v:0,wait:0}
+ const exit=u<29,a=exit?u-25:53-u
+ return {x:(exit?-1:1)*(204+60*(a<2?a*a/4:a-1)),v:-60*min(a/2,1),wait:0,next:exit?'Тоннель':names[2]}
+}
 export function movers(t){
  const out=[]
  const local=route(t+28,12,16,4),bus=route(t+36,9,20,4)
- const express={x:332-(t*37+195)%664,v:-37,wait:0,next:'Запад'}
- for(const [type,q,z,count,w,d,top] of [['local',local,0,3,16,3.32,4.4],['express',express,-6,4,16,3.34,4.28],['bus',bus,23,1,11,2.86,3.5]]){
+ const u=t%period,active=u>=29&&u<49
+ const express={x:active?370-(u-29)*37:510,v:active?-37:0,wait:0,next:'Запад'}
+ for(const [type,q,z,count,w,d,top] of [['local',local,0,3,16,3.32,4.4],['express',express,-6,4,16,3.34,4.28],['bus',bus,23,1,11,2.86,3.5],['sapsan',fastLine(u),-6,5,16,3.32,4.22]]){
   for(let i=0;i<count;i++){
    const x=q.x+(i-(count-1)/2)*(w+.32)
    out.push({...q,type,x,z,w,d,top,base:0,l:x-w/2,r:x+w/2,n:z-d/2,s:z+d/2,id:out.length,index:i})

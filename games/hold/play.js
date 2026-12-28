@@ -53,7 +53,7 @@ export function create(data={},event=()=>{}){
  function jumpTo(i=0,checkpoint=false){
   const [,x,y,z,a]=checkpoint&&g.checkpoint?g.checkpoint:places[i]
   if(!checkpoint){g.spawn=i;g.checkpoint=null}
-  g.p={x,y,z,a,vx:0,vy:0,vz:0,ground:true,surface:null};g.energy=100;g.yaw=a;g.pitch=checkpoint?.15:i===4?-.31:i===3?-.14:.15
+  g.p={x,y,z,a,vx:0,vy:0,vz:0,ground:true,surface:null};g.energy=100;g.yaw=a;g.pitch=checkpoint?.15:i===6?-.117:i===4?-.31:i===3?-.14:.15
   g.doll=g.hold=g.inside=g.hook=null;g.latch=g.rest=g.cool=g.lift=0;g.chain=0;g.air=0;g.grips=0;event('pop')
  }
  jumpTo()
@@ -80,10 +80,13 @@ export function create(data={},event=()=>{}){
   if(g.inside){
    const b=g.inside
    if(b.wait<.1){note('Выход на остановке');return}
-   p.z=b.type==='bus'?b.z-3.1:4.2;p.x=b.x;p.y=b.type==='bus'?0:1.24;p.surface=null;p.ground=true;g.inside=null;g.yaw=b.type==='bus'?0:PI;g.pitch=.13
+   const center=b.x+(2-b.index)*(b.w+.32)
+   p.z=b.type==='bus'?b.z-3.1:b.type==='sapsan'?-10.65:4.2
+   p.x=b.type==='sapsan'?clamp(b.x,center-24,center+24):b.x
+   p.y=b.type==='bus'?0:1.24;p.surface=null;p.ground=true;g.inside=null;g.yaw=b.type==='local'?PI:0;g.pitch=.13
   }else{
    const b=nearCar();if(!b){note('Подойди к транспорту на остановке');return}
-   g.inside=b;g.hold=g.hook=null;g.grips=0;g.rideFrom=b.from;g.yaw=1.12;g.pitch=.18
+   g.inside=b;g.hold=g.hook=null;g.grips=0;g.rideFrom=b.from;g.yaw=b.type==='sapsan'?-2.12:1.12;g.pitch=.24
    p.vx=p.vy=p.vz=0
   }
   event('door')
@@ -154,6 +157,9 @@ export function create(data={},event=()=>{}){
   list.push(...g.cars)
   if(g.inside){
    const b=g.inside
+   if(b.type==='sapsan'&&b.next==='Тоннель'){
+    jumpTo(1);g.p.z=-10.65;g.yaw=PI;note('Депо · конечная');return
+   }
    p.x=b.x;p.z=b.z;p.y=1.28;p.a=g.yaw
    if(b.wait>0&&b.from!==g.rideFrom){items.coins+=25;g.rideFrom=b.from;note(b.from+' · +25 ₽');event('door');save()}
    return
