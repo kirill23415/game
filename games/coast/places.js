@@ -1,4 +1,4 @@
-import {tower} from './access.js';
+import {tower,east} from './access.js';
 import {stations,onPier} from './park.js';
 import {point,dist,tapes} from '../south/world.js';
 export const places=[
@@ -15,7 +15,8 @@ export const places=[
  ['Небоскрёбы',-60,10,0,'shop'],
  ['Западный гараж',-420,-27,0,'shop'],
  ...stations.map((o,i)=>[o.name,o.x,o.z,o.a,i?'coaster':'wheel']),
- ['Вход в высотку',tower.x+tower.b.face*2.3,tower.z,tower.a,'tower']
+ ['Вход в высотку',tower.x+tower.b.face*2.3,tower.z,tower.a,'tower'],
+ ['Башня Восток',east.x+east.b.face*2.8,east.z,east.a,'east']
 ].map(([name,x,z,a,kind],id)=>({name,x,z,a,kind,id}));
 export const stores=places.filter(o=>o.kind==='shop');
 export const bags=tapes.map((o,i)=>({...o,gun:[2,1,3,-1,2,1,3,-1,3,2][i]}));

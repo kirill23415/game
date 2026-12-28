@@ -1,3 +1,4 @@
+import {huts,scanners,angle,halfAngle} from './east.js';
 import {T,group,lit,flat,box,bake,face,texture,mesh,rod,pi} from '../south/shape.js';
 import {actor} from './models.js';
 import {closed,floors} from './access.js';
@@ -38,7 +39,7 @@ function build(z){
   L(gold,2.36,1.23,v+f*.1,.21,.4,.18);
   sign(0,3.37,v+f*.32,3.7,.68,front?'ЛИФТ   ↑   '+floors(z.b):'ЛИФТ   ↓   1','#85ffee',front?0:pi)
  }
- let swing,bars,card,cone;
+ let swing,bars,card,cone;const sweeps=[];
  if(!jail&&!roof){
   const wall=upper?0x416170:teal;
   B(0xd1bd9f,0,-.15,0,14,.3,16);
@@ -98,6 +99,7 @@ function build(z){
    box(swing,mat(cream),1.99,1.07,.14,.41,.11,.13)
   }else{
    lift(-7.63,true);
+   if(z.b.east)sign(0,2.03,-7.21,3.15,.71,'ВОСТОК  /  152','#ffca73');
    B(ink,0,1.53,7.77,3.33,3.06,.32);
    for(const j of [-1,1]){
     B(teal,j*.77,1.39,7.55,1.47,2.77,.13);
@@ -208,6 +210,41 @@ function build(z){
    B(iron,7,.75,v,3,1.5,2);
    for(let j=0;j<13;j++)B(ink,5.7+j*.216,1.52,v,.12,.04,1.72)
   }
+  if(b.east){
+   for(const [i,hut] of huts.entries()){
+    const {x,z:v,face:f}=hut,q=v+2*f;
+    B(ink,x,1.67,v-2*f,5.4,3.34,.18);
+    B(iron,x,3.36,v,5.78,.22,4.36);
+    L(aqua,x,3.19,q,5.61,.1,.22);
+    for(const j of [-1,1]){
+     B(teal,x+2.62*j,1.62,v,.18,3.24,4);
+     B(ink,x+1.93*j,1.64,q,1.53,3.26,.19);
+     L(aqua,x+1.15*j,1.34,q+.11*f,.1,2.68,.09);
+     for(let k=0;k<9;k++)B(iron,x+1.94*j,.66+k*.22,q+.14*f,1.06,.088,.09);
+     B(gold,x+2.59*j,1.24,q+.12*f,.11,2.48,.09)
+    }
+    B(teal,x,.52,q,2.3,1.04,.17);B(teal,x,2.66,q,2.3,1.14,.17);
+    B(ink,x,1.04,q,2.34,.12,.33);B(ink,x,2.09,q,2.34,.13,.33);
+    L(aqua,x,1.12,q-.095*f,2.31,.035,.12);
+    sign(x,2.73,q+.24*f,4.16,.73,'УКРЫТИЕ   0'+(i+1),'#6fffc2',f>0?0:pi);
+    for(let k=0;k<5;k++)B(cream,x+(k-2)*.44,.05,q+f*.62,.23,.02,.79)
+   }
+   for(const s of scanners){
+    B(ink,s.x,1.31,s.z,.18,2.62,.18);B(iron,s.x,.23,s.z,.8,.46,.8);
+    B(cream,s.x,2.64,s.z,.58,.32,.55);
+    const beacon=box(root,flat(red),s.x,2.97,s.z,.25,.29,.25);
+    const points=[];
+    for(let j=0;j<28;j++){
+     points.push(0,0,0);
+     for(let k=0;k<2;k++){
+      const a=((j+k)/14-1)*halfAngle;points.push(s.r*Math.sin(a),0,-s.r*Math.cos(a))
+     }
+    }
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    const sector=mesh(root,geo,flat(0xff3037,{transparent:true,opacity:.36,side:T.DoubleSide,depthWrite:false}),s.x,.052,s.z);
+    sector.castShadow=false;sweeps.push({s,sector,beacon})
+   }
+  }
   root.position.set(b.x,b.h+.48,b.z)
  }
  root.add(bake(src));
@@ -217,12 +254,17 @@ function build(z){
  });
  return {root,update(g){
   const z=g.zone;
+  for(const {s,sector,beacon} of sweeps){
+   sector.visible=!z.secured;sector.rotation.y=-angle(s,z.time);
+   beacon.visible=!z.secured&&Math.sin(z.time*9)>.1;
+  }
   if(swing)swing.rotation.y=(z.opening||0)*2.14;
   if(bars)bars.position.x=z.unlocked?Math.min(3.2,bars.position.x+.22):0;
   if(card){card.visible=!z.card;card.rotation.y=g.time*2}
   if(cone){cone.position.set(z.guard.x,.024,z.guard.z);cone.material.opacity=z.alert?.76:.38}
   rings.forEach((m,i)=>{
    const d=z.stops[i];
+   if(d.hut)m.visible=z.hideout!==d.hut;
    m.position.set(d.x-z.layout.x,upper&&i===0?1.473:.037,d.z-z.layout.z);
    m.scale.setScalar(1+.055*Math.sin(g.time*4))
   })

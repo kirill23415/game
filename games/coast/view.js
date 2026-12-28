@@ -80,7 +80,7 @@ export function display(canvas,level){
    }
    if(v!==ride&&v.owner)visible.push({person:v.ai?v:v.owner,key:v.owner,range:v.ai?d*.015:d*.64,mount:v.ai?cars[i].mount:null})
   });
-  people.forEach((a,i)=>a(ride?p:g.foot,t,dt,!water&&i===g.hero&&!g.dead&&(g.trip?g.trip.outside:!(camera.mode===2&&!ride)),playerMount));
+  people.forEach((a,i)=>a(ride?p:g.foot,t,dt,!water&&i===g.hero&&!g.dead&&!g.zone?.hideout&&(g.trip?g.trip.outside:!(camera.mode===2&&!ride)),playerMount));
   visible.sort((a,b)=>a.range-b.range);
   // Keep a rider's outfit when they dismount or another pedestrian walks past.
   const shown=visible.slice(0,!lite?peds.length:Math.max(5,visible.filter(m=>m.mount).length));
@@ -139,6 +139,10 @@ export function display(canvas,level){
    const eye=rideCamera(g);camera.yaw=eye.a;
    cam.position.set(eye.x,eye.y,eye.z);cam.rotation.set(-eye.pitch,-eye.a,eye.roll,'YXZ');
    cam.fov=eye.fov;cam.updateProjectionMatrix()
+  }
+  if(g.zone?.hideout){
+   cam.position.set(p.x,p.y+1.58,p.z);
+   cam.rotation.set(-camera.pitch,-camera.yaw,0,'YXZ');cam.fov=78;cam.updateProjectionMatrix()
   }
   hands(g,viewFirst&&!g.trip&&!g.zone);drawPark(g,p,dt);
   const direction=cam.getWorldDirection(V());

@@ -17,10 +17,10 @@ function chopper(scene){
  for(let a=0;a<3;a++)box(blades,black,0,0,0,11,.065,.167).rotation.y=pi*a/3;
  root.add(bake(hull));const light=glow(root,0xff2514,0,1,6.7,3);
  return (g,p)=>{
-  root.visible=g.heat>=4;
+  root.visible=g.heat>=4&&(!g.eastAlert||!!g.zone?.guard);
   if(!root.visible)return;
   const t=g.time;
-  root.position.set(p.x+31*Math.cos(t*.39),19+3*Math.sin(t),p.z+31*Math.sin(t*.39));
+  root.position.set(p.x+31*Math.cos(t*.39),(g.zone?.kind==='roof'?p.y:0)+19+3*Math.sin(t),p.z+31*Math.sin(t*.39));
   root.rotation.set(.098,pi*.5-t*.39,.14,'YXZ');blades.rotation.y=t*21;light.visible=Math.sin(t*19)>0
  }
 }

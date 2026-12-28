@@ -65,7 +65,7 @@ export function create(on,data={}){
  g.boat=vehicle(481,313,0,0xff6c29,'boat');g.boat.owned=true;
  for(const c of [...g.cars,...g.cops]){newTyres(c);c.heading=c.a}
  
- function clearHeat(){g.heat=g.caught=g.out=g.grace=0;g.hidden=g.cover=false;g.lastSeen=null;for(const c of g.cops){c.active=false;c.officer.active=false}}
+ function clearHeat(){g.eastAlert=null;g.heat=g.caught=g.out=g.grace=0;g.hidden=g.cover=false;g.lastSeen=null;for(const c of g.cops){c.active=false;c.officer.active=false}}
  function dispatch(i){
   const p=pos(),c=g.cops[i],delta=(i%2?-1:1)*(46+11*i);
   let x=nearX(p.x)+3,z=p.z+delta;
@@ -330,6 +330,10 @@ export function create(on,data={}){
  }
  function police(dt,p){
   if(!g.heat)return;
+  if(g.eastAlert){
+   if(g.time<g.eastAlert.due-1e-7)return;
+   clearHeat();crime(5);note('Полиция прибыла. Уходи от погони!')
+  }
   const cover=sheltered(p);
   let close=false,seen=false;
   for(const c of g.cops){

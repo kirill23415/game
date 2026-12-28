@@ -40,6 +40,7 @@ export function createSound(){
   if(e==='pass'||e==='repair'){note(587,587,.23,.17);note(880,880,.42,.14,'sine',.12)}
   if(e==='ignition'){note(94,225,.27,.18,'sawtooth');note(205,96,.4,.13,'triangle',.19)}
   if(e==='stand'){note(1450,0,.13,.11,'noise');note(195,58,.16,.12)}
+  if(e==='sensor'){note(950,1440,.13,.13,'triangle');note(950,1440,.16,.13,'triangle',.18)}
   if(e==='jump'||e==='siren')note(225,450,.16,.094);
   if(e==='crash'){note(2100,0,.52,.77,'noise');note(110,24,.47,.87)}
   if(e==='horn'){note(342,342,.34,.2,'sawtooth');note(435,435,.31,.19,'sawtooth')}
@@ -68,7 +69,7 @@ export function createSound(){
   const rev=bike?89+Math.min(10,v)*4+v*1.45+(v%13)*4+c.lift*45+Math.abs(c.slide)*1.13:44+Math.min(10,v)*4+(v%12)*5;
   engine.frequency.setTargetAtTime(rev,t,bike?.058:.12);
   motor.gain.setTargetAtTime(c?.active?.062+v*.0025:0,t,.1);
-  pol.gain.setTargetAtTime(g?.heat?.092:0,t,.09);alarm.frequency.setTargetAtTime(708+236*Math.sin(t*4),t,.024);
+  pol.gain.setTargetAtTime(g?.heat&&(!g.eastAlert||g.zone?.guard)?.092:0,t,.09);alarm.frequency.setTargetAtTime(708+236*Math.sin(t*4),t,.024);
   if(!c||!enabled||g.station===2||t<beat)return;
   const second=g.station===1,k=count%16,r=second?[49,58.27,43.65,55]:[55,41.2,49,43.65],bass=r[Math.floor(count/16)%4];
   if(!(k%4))note(128,40,.24,.38);

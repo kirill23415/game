@@ -1,10 +1,11 @@
+import {scanners,angle,halfAngle} from './east.js';
 import {entries,closed} from './access.js';
 import {plan} from './plan.js';
 import {stations,onPier,track,length,gates} from './park.js';
 const rails=Array.from({length:86},(_,i)=>track(length*i/85));
 import {xs,zs,houses,blocks,ramps,dist,route,clamp,resolve} from '../south/world.js';
 import {places,bags,boat,races} from './places.js';
-const palette={tower:['↑','#70ffe5'],wheel:['К','#ffc253'],coaster:['Г','#ff9068'],range:['◎','#ffca50'],gang:['!','#ff7667'],sprint:['1','#69efdd'],circuit:['2','#69efdd'],dock:['≈','#59bafa'],shop:['+','#69efdd'],park:['P','#bbe688'],home:['♦','#eef6ff'],jump:['»','#ffa54c']};
+const palette={east:['В','#ff815f'],tower:['↑','#70ffe5'],wheel:['К','#ffc253'],coaster:['Г','#ff9068'],range:['◎','#ffca50'],gang:['!','#ff7667'],sprint:['1','#69efdd'],circuit:['2','#69efdd'],dock:['≈','#59bafa'],shop:['+','#69efdd'],park:['P','#bbe688'],home:['♦','#eef6ff'],jump:['»','#ffa54c']};
 const bigScale=(canvas,g)=>boat(g.ride)?Math.min(canvas.width/1450,canvas.height/1290):Math.min(canvas.width/1040,canvas.height/910);
 export function mark(canvas,e,g){
  const b=canvas.getBoundingClientRect(),r=Math.min(b.width/canvas.width,b.height/canvas.height)*bigScale(canvas,g);
@@ -20,6 +21,26 @@ export function mark(canvas,e,g){
 }
 export function chart(canvas,g,big,yaw){
  if(closed(g))return plan(canvas,g,yaw);
+ if(g.zone?.kind==='roof'&&g.zone.b.east){
+  const z=g.zone,c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,k=Math.min(w,h)/56,p=g.foot,b=z.b;
+  c.fillStyle='#0d2133';c.fillRect(0,0,w,h);
+  c.save();c.translate(w/2,h/2);c.scale(k,k);
+  c.fillStyle='#40546c';c.fillRect(-b.w/2,-b.d/2,b.w,b.d);
+  for(const [x,y,a,d] of z.layout.blocks){
+   c.fillStyle='#15283c';c.fillRect(x-a/2,y-d/2,a,d)
+  }
+  if(!z.secured)for(const s of scanners){
+   const a=angle(s,z.time)-Math.PI/2;
+   c.fillStyle='#ff564b80';c.beginPath();c.moveTo(s.x,s.z);
+   c.arc(s.x,s.z,s.r,a-halfAngle,a+halfAngle);c.fill()
+  }
+  for(const d of z.stops){
+   c.fillStyle=d.hut?'#54ffc3':'#ffcb58';c.beginPath();c.arc(d.x-b.x,d.z-b.z,1.5,0,7);c.fill()
+  }
+  if(z.guard){c.fillStyle='#ff3434';c.fillRect(z.guard.x-b.x-1,z.guard.z-b.z-1,2,2)}
+  c.translate(p.x-b.x,p.z-b.z);c.rotate(yaw);c.fillStyle='white';c.beginPath();
+  c.moveTo(0,-2.44);c.lineTo(1.55,1.38);c.lineTo(0,.7);c.lineTo(-1.55,1.38);c.fill();c.restore();return
+ }
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,p=g.pos(),water=boat(g.ride),s=big?bigScale(canvas,g):w/(water?425:g.ride?267:164);
  ctx.fillStyle='#18556c';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(w/2,h/2);
  if(!big)ctx.rotate(-yaw);

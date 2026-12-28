@@ -241,7 +241,20 @@ export function city(scene){
     for(let o of [-1,1])B(paint,side,2+h/2,z+o*d*.39,1.34,h-2,1.34)
    }
   }
-  if(b.sign||rnd()<.63){
+  if(b.east){
+   const badge=label('ВОСТОК   /   152','#62ffdf');
+   face(src,badge,side+1.05,5.26,z,9.1,1.45,pi/2);
+   for(const j of [-1,1]){
+    L(0x7affe1,x+j*w*.5,h/2,z-d*.5-.62,.22,h,.25);
+    L(0xffc757,side+.68,h/2,z+j*d*.5,.23,h,.22)
+   }
+   for(let i=1;i<10;i++){
+    B(0x132945,x,h*i/10,z,w+1.3,2.5,d+1.3);
+    L(0x75fce7,x,h*i/10+1.26,z,w+1.4,.29,d+1.4)
+   }
+   L(0xffae3c,x,h-.9,z,w+1.35,.54,d+1.35)
+  }
+  if((b.sign||rnd()<.63)&&!b.east){
    const name=b.sign||pick(words.slice(7));
    face(src,labels[name],side+f*1.06,5.65,z,15,2.4,f*pi/2);
    if(b.sign){
@@ -369,7 +382,7 @@ export function city(scene){
   scene.fog.color.set(haze);
   const density=quality===0?.0062:mode===2?.0048:.00385;
   const panorama=p.seat?Math.min(1,Math.max(0,(p.y-6)/32)):0;
-  scene.fog.density=density+((mode===2?.0041:.00332)-density)*panorama;
+  scene.fog.density=p.y>400?.00124:density+((mode===2?.0041:.00332)-density)*panorama;
   ambient.color.set(blue);ambient.groundColor.set(ground);ambient.intensity=fill;
   sun.intensity=key;sun.color.set(light);
   if(Math.hypot(p.x-lastX,p.z-lastZ)>12){

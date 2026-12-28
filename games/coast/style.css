@@ -159,3 +159,10 @@ kbd{font:700 .9em Arial;background:#fffcec;color:#081920;border-radius:4px;paddi
 #hud.inside #touchkeys{grid-template-columns:repeat(2,1fr)}
 #hud.inside #race{max-width:54vw;white-space:normal}
 @media(max-width:740px){#hud.inside #race{max-width:80vw;top:22%}}
+
+#hud.sheltered #pad{display:none}
+#hud.sheltered #touchkeys{grid-template-columns:1fr}
+#safety:not(:empty){position:absolute;left:50%;top:11%;transform:translateX(-50%);padding:.58em 1em;color:#77ffce;background:#0a302cf2;border-radius:8px;font-weight:800;white-space:nowrap}
+#hud.east #police{color:#ffe7be;background:#411e25dd;border-radius:6px;padding:.35em .65em;font-weight:bold}
+#hud.sheltered #toast{top:63%}
+@media(max-height:480px),(max-width:740px){#safety:not(:empty){top:37%;font-size:12px}}
