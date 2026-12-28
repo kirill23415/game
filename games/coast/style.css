@@ -155,3 +155,7 @@ kbd{font:700 .9em Arial;background:#fffcec;color:#081920;border-radius:4px;paddi
 }
 #hud.riding #pad{display:none}
 #hud.riding #touchkeys{grid-template-columns:repeat(2,1fr)}
+#hud.inside [data-action="phone"]{display:none}
+#hud.inside #touchkeys{grid-template-columns:repeat(2,1fr)}
+#hud.inside #race{max-width:54vw;white-space:normal}
+@media(max-width:740px){#hud.inside #race{max-width:80vw;top:22%}}

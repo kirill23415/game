@@ -1,8 +1,10 @@
+import {entries,closed} from './access.js';
+import {plan} from './plan.js';
 import {stations,onPier,track,length,gates} from './park.js';
 const rails=Array.from({length:86},(_,i)=>track(length*i/85));
 import {xs,zs,houses,blocks,ramps,dist,route,clamp,resolve} from '../south/world.js';
 import {places,bags,boat,races} from './places.js';
-const palette={wheel:['К','#ffc253'],coaster:['Г','#ff9068'],range:['◎','#ffca50'],gang:['!','#ff7667'],sprint:['1','#69efdd'],circuit:['2','#69efdd'],dock:['≈','#59bafa'],shop:['+','#69efdd'],park:['P','#bbe688'],home:['♦','#eef6ff'],jump:['»','#ffa54c']};
+const palette={tower:['↑','#70ffe5'],wheel:['К','#ffc253'],coaster:['Г','#ff9068'],range:['◎','#ffca50'],gang:['!','#ff7667'],sprint:['1','#69efdd'],circuit:['2','#69efdd'],dock:['≈','#59bafa'],shop:['+','#69efdd'],park:['P','#bbe688'],home:['♦','#eef6ff'],jump:['»','#ffa54c']};
 const bigScale=(canvas,g)=>boat(g.ride)?Math.min(canvas.width/1450,canvas.height/1290):Math.min(canvas.width/1040,canvas.height/910);
 export function mark(canvas,e,g){
  const b=canvas.getBoundingClientRect(),r=Math.min(b.width/canvas.width,b.height/canvas.height)*bigScale(canvas,g);
@@ -17,6 +19,7 @@ export function mark(canvas,e,g){
  g.cancel();g.goal=p;return true
 }
 export function chart(canvas,g,big,yaw){
+ if(closed(g))return plan(canvas,g,yaw);
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,p=g.pos(),water=boat(g.ride),s=big?bigScale(canvas,g):w/(water?425:g.ride?267:164);
  ctx.fillStyle='#18556c';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(w/2,h/2);
  if(!big)ctx.rotate(-yaw);
@@ -49,6 +52,7 @@ export function chart(canvas,g,big,yaw){
    (onPier(p)?[p,{x:470,z:p.z},{x:470,z:g.goal.z}]:route(p,{x:456,z:g.goal.z})).concat(g.goal):route(p,g.goal);
   path(list,'#57364b',big?10:12);path(list,'#ffda49',big?6:7)
  }
+ if(!big&&!water)for(const v of entries)if(near(v))circle(v,5,'#5cffcf');
  for(const o of places)if(near(o)){
   const [label,col]=palette[o.kind];
   circle(o,big?19:16,'#0c2432');circle(o,big?16:13,col);pin(o,label,big?27:24,'#0d2530')
@@ -61,6 +65,10 @@ export function chart(canvas,g,big,yaw){
   const d=dist(p,g.goal),r=(w/2-18)/s;
   const dot=!big&&d>r?{x:p.x+(g.goal.x-p.x)*r/d,z:p.z+(g.goal.z-p.z)*r/d}:g.goal;
   circle(dot,13,'#ffdb59');circle(dot,6,'#652a21')
+ }
+ if(g.zone?.kind==='roof'){
+  for(const d of g.zone.stops)circle(d,10,d.op==='ladder'?'#ffc54c':'#75ffec');
+  if(g.zone.guard)circle(g.zone.guard,10,'#ff2639')
  }
  ctx.translate(p.x,p.z);ctx.rotate(g.ride?p.a:yaw);ctx.scale(1/s,1/s);
  ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(15,16);ctx.lineTo(0,10);ctx.lineTo(-15,16);ctx.closePath();

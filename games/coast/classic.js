@@ -1,3 +1,5 @@
+import {closed,entries} from './access.js';
+import {plan} from './plan.js';
 import {rideCamera,gates,stations,track,length,offset,cabin} from './park.js';
 import {wheelPosition} from './road.js';
 import {focusPoint} from './driveby.js';
@@ -257,6 +259,7 @@ export function display(canvas,level){
   }
  }
  function render(g,dt){
+  if(closed(g))return plan(canvas,g,camera.yaw,true);
   const p=g.pos(),ride=g.ride,sea=boat(ride),t=g.time,dusk=g.dusk,night=dusk===2;
   camera.delay-=dt;
   const focus=g.focus||0;
@@ -273,7 +276,7 @@ export function display(canvas,level){
   const side=ride||first?0:g.aim?.46:.55;
   const q=focus?focusPoint(p,a,focus):{x:0,z:0,y:1.1};
   if(focus)r+=((isBike(p)?3.25:5.3)-r)*focus;
-  while(!sea&&r>.64&&!sight(p,{x:p.x+q.x-r*sa+side*ca,z:p.z+q.z+r*ca+side*sa})){r-=.28;q.x*=.94;q.z*=.94}
+  while(!sea&&!g.zone&&r>.64&&!sight(p,{x:p.x+q.x-r*sa+side*ca,z:p.z+q.z+r*ca+side*sa})){r-=.28;q.x*=.94;q.z*=.94}
   cx=p.x+q.x-r*sa+side*ca;cz=p.z+q.z+r*ca+side*sa;cy=max(.46,(ride&&!first?1.1+focus*(q.y-1.1):1.51)+p.y+tan(angle)*r);
   fx=h*(g.aim?1.24:.855);H=h/2-fx*tan(angle);
   if(eye){
@@ -305,7 +308,31 @@ export function display(canvas,level){
     if(x<420)ground(x+60,z+i*9.6,98,.21,'#ffffec')
    }
   }
-  for(const b of solid)skyline(b,night);
+  for(const b of solid)if(b!==g.zone?.b)skyline(b,night);
+  const cityLayers=layers;
+  if(g.zone){
+   const b=g.zone.b;layers=[];
+   layers.push([999,()=>{
+    ground(b.x,b.z,b.w,b.d,'#9aa9b2',p.y);
+    for(let i=-3;i<=3;i++){
+     ground(b.x+i*4,b.z,.036,b.d,'#6c8191',p.y+.01);
+     ground(b.x,b.z+i*4,b.w,.036,'#6c8191',p.y+.01)
+    }
+   }]);
+   for(const d of g.zone.stops)sprite({...d,y:p.y},()=>{
+    const exit=d.op==='ladder';
+    rect(-1.4,-3,2.8,3,exit?'#ffc64e':'#173451');rect(-1.2,-2.7,2.4,2.7,'#284861');
+    if(exit){for(let i=0;i<7;i++)rect(-1.2,-i*.4,2.4,.1,'#ffce46')}
+    else rect(-1,-2.64,2,.24,'#3cfbe4')
+   });
+   const guard=g.zone.guard;if(guard)sprite(guard,()=>person(guard,0,true,false,t,false))
+  }else for(const d of entries)if(dist(p,d)<66&&d.b.face*(p.x-d.x)>-1.5)sprite(d,()=>{
+   rect(-1.48,-3.37,2.96,3.37,'#122640');rect(-1.28,-2.84,2.56,2.84,'#097776');
+   rect(-1.36,-3.25,2.72,.29,'#5bfdd8');rect(-.04,-2.85,.08,2.85,'#b7d3d9');
+   oval(0,0,1.7,.17,'#64ffce')
+  },74,2,-1);
+  const roofLayers=g.zone?layers:null;
+  layers=cityLayers;
   for(const [x,z,v] of trees)sprite({x,z},()=>{
    const height=5+v*5;
    line(0,0,-.35,-height,'#765345',.37);
@@ -337,6 +364,7 @@ export function display(canvas,level){
    line(1,0,6,-1.1,'#222d43',.65);oval(6,-1.1,.4,.34,'#ff2441')
   });
   layers.sort((a,b)=>b[0]-a[0]);for(let [,draw] of layers)draw();
+  if(roofLayers)for(const [,draw] of roofLayers.sort((a,b)=>b[0]-a[0]))draw();
   if(dusk)rect(0,0,w,h,night?'#030d375e':'#ec653624');
   if(g.trip){
    if(!g.trip.outside){
@@ -354,7 +382,7 @@ export function display(canvas,level){
    const [x,y,k]=project(p.x,p.y,p.z);ctx.save();ctx.translate(x,y);ctx.scale(k,k);
    if(ride)auto(p,true,t);else person(p,g.hero+1,false,false,t,p.raised);
    ctx.restore()
-  }else if(!ride&&first&&g.armed){
+  }else if(!g.zone&&!ride&&first&&g.armed){
    const x=w/2+h*.14;poly([[x,h*.72],[x+h*.13,h*.7],[x+h*.21,h],[x,h]],'#422d2b');
    rect(x,h*.635,h*.123,h*.154,'#23283c');rect(x,h*.64,h*.123,h*.029,'#60657a')
   }

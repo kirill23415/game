@@ -1,3 +1,5 @@
+import {roofSight} from './access.js';
+import {interiors} from './interiors.js';
 import {boardwalk} from './boardwalk.js';
 import {rideCamera,pierFloor} from './park.js';
 import {focusPoint} from './driveby.js';
@@ -29,7 +31,7 @@ export function display(canvas,level){
  }
  quality(level);window.addEventListener('resize',resize);
  scene.add(cam);const hands=handView(cam);
- const update=city(scene),updateEffects=effects(scene),drawPark=boardwalk(scene);
+ const update=city(scene),updateEffects=effects(scene),drawPark=boardwalk(scene),room=interiors(scene,cam,ren);
  const people=[actor(scene,0),actor(scene,1)],peds=Array.from({length:12},(_,i)=>actor(scene,i+2));
  const markers=group(scene),yellow=flat(0xffdd52,{side:T.DoubleSide});
  const ring=mesh(markers,new T.RingGeometry(.94,1,56),yellow);ring.rotation.x=-pi/2;
@@ -49,6 +51,7 @@ export function display(canvas,level){
  function render(g,dt){
   const p=g.pos(),ride=g.ride,t=g.time,water=boat(ride),lite=camera.quality===0;
   g.lite=lite;
+  if(room(g,camera,dt))return;
   if(!high&&dt>0){
    slow=dt>.043?slow+1:Math.max(0,slow-1);
    quick=dt<.025?quick+1:0;
@@ -125,7 +128,7 @@ export function display(canvas,level){
   if(hood){r=water?-1:bike?-.43:ride?-1.15:-.16;y+=ride?(bike?.61:.32):.15}
   else if(!water){
    const test=()=>({x:p.x+ox-r*si+side*co,z:p.z+oz+r*co+side*si});
-   while(r>.69&&!sight(p,test(),.24)){r-=.22;side*=.94;ox*=.96;oz*=.96}
+   while(r>.69&&!(g.zone?roofSight(g.zone,p,test()):sight(p,test(),.24))){r-=.22;side*=.94;ox*=.96;oz*=.96}
   }
   const j=g.hit?g.hit*.095:0,angle=hood&&ride?.105:camera.pitch;
   const height=Math.max(.41,y+p.y+(hood?0:Math.tan(angle)*r)+j*Math.sin(t*97));
@@ -137,7 +140,7 @@ export function display(canvas,level){
    cam.position.set(eye.x,eye.y,eye.z);cam.rotation.set(-eye.pitch,-eye.a,eye.roll,'YXZ');
    cam.fov=eye.fov;cam.updateProjectionMatrix()
   }
-  hands(g,viewFirst&&!g.trip);drawPark(g,p,dt);
+  hands(g,viewFirst&&!g.trip&&!g.zone);drawPark(g,p,dt);
   const direction=cam.getWorldDirection(V());
   camera.ray={...cam.position,dx:direction.x,dy:direction.y,dz:direction.z,a,pitch:angle};
   updateEffects(g,p,t);

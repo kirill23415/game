@@ -1,3 +1,4 @@
+import {interact,prison,tickZone} from './access.js';
 import {initPark,nearby,beginRide,leaveRide,tickPark,pierFloor,walkPier,buoyBarrier} from './park.js';
 import {newTyres,land,slip,sheltered,updateSparks} from './road.js';
 import {driveBy,stopFiring} from './driveby.js';
@@ -20,9 +21,9 @@ export function create(on,data={}){
  const rand=rng(918),pick=a=>a[Math.floor(rand()*a.length)];
  const load=i=>({in:guns[i].mag,left:guns[i].ammo});
  let g={dusk:data.dusk||0,on,hero:data.hero||0,time:0,money:data.money??1250,foot:person(426.5,294),ride:null,cars:[],peds:[],cops:[],heat:0,out:0,caught:0,goal:null,got:data.got||[],cool:0,hit:0,station:data.station??0,gun:data.gun||0,armed:true,hp:100,armor:data.armor||0,pack:data.pack||[load(0)],best:data.best||{},race:null,dead:0,assist:false,street:0};
- initPark(g);g.sparks=[];stopFiring(g);
+ g.jailed=!!data.jailed;g.zone=null;initPark(g);g.sparks=[];stopFiring(g);
  const pos=()=>g.ride||g.foot,note=s=>on('note',s);
- const save=()=>on('save',{money:g.money,hero:g.hero,pack:g.pack,gun:g.gun,got:g.got,armor:g.armor,best:g.best,dusk:g.dusk,station:g.station});
+ const save=()=>on('save',{jailed:g.jailed,money:g.money,hero:g.hero,pack:g.pack,gun:g.gun,got:g.got,armor:g.armor,best:g.best,dusk:g.dusk,station:g.station});
  function award(n){g.money+=n;save()}
  function buy(cost,fn){
   if(g.money<cost){note('Не хватает '+(cost-g.money)+' $');on('miss');return false}
@@ -83,9 +84,9 @@ export function create(on,data={}){
   const c=g.ride;if(!c)return;
   stopFiring(g);c.v=c.y=c.vy=c.pitch=c.slide=c.skid=0;c.sparking=false;c.brake=false;settle(c);g.ride=null
  }
- function fail(s){
+ function fail(s,arrest=false){
   if(g.dead)return;
-  g.dead=2.35;g.race=g.goal=null;clearHeat();leave();
+  g.jailed=arrest;g.dead=2.35;g.race=g.goal=null;clearHeat();leave();
   const cost=Math.min(200,g.money);g.money-=cost;g.armor=0;g.hp=0;save();on('down',s+'  ·  −'+cost+' $')
  }
  function hurt(n){
@@ -117,6 +118,7 @@ export function create(on,data={}){
   on('camera',c.a);on(isBike(c)?'ignition':'door')
  }
  function transfer(){
+  if(g.zone||g.jailed)return;
   if(g.dead)return;
   if(!g.ride){
    const c=nearest();if(!c){note('Подойди ближе к транспорту');return}
@@ -140,6 +142,7 @@ export function create(on,data={}){
  }
  function cancel(){if(g.race){g.race=g.goal=null;note('Заезд отменён')}}
  function available(){
+  if(g.zone||g.jailed)return false;
   if(g.dead)return false;
   if(g.heat){note('Сначала уйди от погони');return false}
   return true
@@ -190,6 +193,8 @@ export function create(on,data={}){
  }
  function act(k){
   if(g.dead)return;
+  if((k==='KeyE'||k==='KeyF')&&interact(g))return;
+  if(g.zone&&k!=='KeyN')return;
   if(k==='KeyF'||k==='KeyE'){
    if(g.trip){leaveRide(g);return}
    const id=nearby(g);if(id>=0){beginRide(g,id);return}
@@ -365,15 +370,19 @@ export function create(on,data={}){
    if(h.hp<=0&&g.time-h.fall>9){h.hp=100;h.active=false}
   }
   g.grace-=dt;g.caught=close&&g.grace<=0?g.caught+dt:0;
-  if(g.caught>4.75){fail('Задержание');return}
+  if(g.caught>4.75){fail('Задержание',true);return}
   g.out=g.hidden&&!close?g.out+dt:0;
   if(g.out>5){const n=g.heat*125;clearHeat();award(n);note('Ушёл от погони  +'+n+' $');on('pass')}
  }
  function tick(dt,keys,camera){
   g.time+=dt;updateSparks(g,dt);g.cool=Math.max(0,g.cool-dt);g.hit=Math.max(0,g.hit-dt);
   if(g.dead){
-   g.dead=Math.max(0,g.dead-dt);if(!g.dead){g.hp=100;travel(0);g.pack[0]=load(0);g.battle.equip(0);on('back')}
+   g.dead=Math.max(0,g.dead-dt);if(!g.dead){g.hp=100;if(g.jailed)prison(g);else{travel(0);g.pack[0]=load(0);g.battle.equip(0)}on('back')}
    return
+  }
+  if(g.zone){
+   if(g.zone.kind==='roof'){tickPark(g,dt);traffic(dt,pos())}
+   tickZone(g,keys,dt,camera.yaw,()=>fail('Задержание',true));return
   }
   const riding=!!g.trip;
   tickPark(g,dt);
@@ -417,5 +426,5 @@ export function create(on,data={}){
    }else{g.combo='';g.street=0}
   }else{g.combo='';g.street=0}
  }
- return Object.assign(g,{nearest,act,transfer,travel,call,cancel,tick,repair,medic,clearHeat})
+ return Object.assign(g,{restore:()=>{if(g.jailed)prison(g)},nearest,act,transfer,travel,call,cancel,tick,repair,medic,clearHeat})
 }

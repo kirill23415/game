@@ -214,6 +214,15 @@ export function city(scene){
   B(0x595864,x,2,z,w-.32,4,d-.32);
   B(paint,x,h+.24,z,w+.55,.48,d+.55);
   B(0x857c85,x-4,h+1.1,z+3,w*.34,2,d*.3);
+  // Recessed entrances on the street-facing side of every building.
+  B(0x142c42,side+f*.61,1.78,z,.46,3.56,3.55);
+  for(const j of [-1,1]){
+   B(0x12615f,side+f*.86,1.4,z+j*.71,.09,2.78,1.35);
+   B(0xe2d9bd,side+f*.95,1.27,z+j*.16,.12,.72,.07);
+   L(0x69ffdc,side+f*.93,1.52,z+j*1.52,.082,3.04,.078)
+  }
+  L(0x61ffcf,side+f*.94,3.17,z,.1,.17,3.1);
+  L(0x48ffce,side+f*1.52,.105,z,1.24,.035,3.1);
   if(!port){
    B(paint,x,4,z,w+1.7,.55,d+1.7);
    L(accent,x,3.75,z,w+1.8,.12,d+1.8);
