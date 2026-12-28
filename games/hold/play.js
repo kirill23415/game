@@ -49,7 +49,7 @@ export function create(data={},event=()=>{}){
  const items={coins:180,visited:[],record:0,ride:0,glove:false,boots:false,charges:5,...data}
  const g={items,t:0,cars:movers(0),yaw:0,pitch:.16,p:null,last:0,spawn:0,checkpoint:null,inside:null,doll:null,hold:null,hook:null,energy:100,lag:0,step:0,grips:0,cool:0,chain:0}
  g.offset=0
- g.pantos=g.cars.map(b=>b.type==='bus'?null:{id:b.id,angle:0,velocity:0,power:0,heat:0,time:0})
+ g.pantos=g.cars.map(b=>b.type==='bus'?null:{id:b.id,angle:0,velocity:0,roll:0,spin:0,power:0,heat:0,time:0})
  function resetAction(){
   g.focus=null;g.shaking=null;g.tap=0;g.zoom=0;g.crackle=0
  }
@@ -67,33 +67,99 @@ export function create(data={},event=()=>{}){
   }
   return best
  }
+ // The crosshair and the rendered camera share the same over-shoulder ray.
+ function eye(){
+  const offset=g.rope&&!g.firstPerson?1.03:0
+  return {x:g.p.x+offset*cos(g.yaw),y:g.p.y+(offset?2.35:1.53),z:g.p.z+offset*sin(g.yaw)}
+ }
+ function aimedCar(){
+  const o=eye(),dx=sin(g.yaw)*cos(g.pitch),dy=-sin(g.pitch),dz=-cos(g.yaw)*cos(g.pitch)
+  let id=null,best=Infinity
+  for(const b of g.cars){
+   if(!g.pantos[b.id]||hypot(b.x-o.x,b.z-o.z)>26)continue
+   const dir=b.index%2?1:-1
+   // Test both arms and the contact strip, not the entire carriage.
+   for(const [x,y] of [[-.97,b.top+.6],[.1,5.5],[1.18,6.08],[.25,6.7],[-.68,7.32]]){
+    const u=b.x+x*dir-o.x,v=y-o.y,w=b.z-o.z,d=u*dx+v*dy+w*dz
+    if(d<.2||d>26)continue
+    const miss=hypot(u-d*dx,v-d*dy,w-d*dz)
+    if(miss>.54+d*.042||miss+d*.027>=best)continue
+    const ray={x:u,y:v,z:w}
+    if(rayBox(solids,o,ray,.99)||rayBox(g.cars,o,ray,.99))continue
+    const hand={x:g.p.x,y:g.p.y+1.47,z:g.p.z}
+    const path={x:o.x+u-hand.x,y:o.y+v-hand.y,z:o.z+w-hand.z}
+    const obstacle=rayBox(g.cars,hand,path,1)
+    if(obstacle&&obstacle.b.id!==b.id)continue
+    best=miss+d*.027;id=b.id
+   }
+  }
+  return id
+ }
+ function equip(){
+  if(g.rope){g.rope=null;event('pop');return}
+  if(g.inside||g.hold||g.doll){note('Сейчас руки заняты');return}
+  resetAction();g.hook=null
+  if(target()&&g.p.y<4&&g.pitch>-.2)g.pitch=-.2
+  g.rope={id:null,aim:null,lock:0,cast:0,pull:0,motion:0,cool:0}
+  event('grip')
+ }
+ function tether(dt){
+  const r=g.rope
+  if(r.id===null){
+   r.cool=max(0,r.cool-dt)
+   const id=r.cool>0?null:aimedCar()
+   r.lock=id===null||id!==r.aim?0:r.lock+dt
+   r.aim=id
+   if(r.lock<.14)return
+   r.id=id;r.joined=g.t;r.a=g.yaw;r.p=g.pitch;r.cast=0;r.motion=r.pull=0
+   event('zip')
+  }
+  const car=g.cars[r.id],o=eye(),u=car.x-o.x,v=6.45-o.y,w=car.z-o.z
+  if(hypot(u,v,w)>32||rayBox(solids,o,{x:u,y:v,z:w},.99)){
+   r.id=r.aim=null;r.lock=r.pull=r.motion=0;r.cool=.35
+   event('pop');note('Верёвка отцепилась');return
+  }
+  r.cast=min(1,r.cast+dt*8)
+  const da=g.yaw-r.a,dp=g.pitch-r.p
+  r.a=g.yaw;r.p=g.pitch
+  // Integrate actual camera movement. No input means the spring settles.
+  const delta=abs(da)>abs(dp)?da:-dp
+  r.pull=clamp(r.pull*Math.exp(-dt*7)+delta*4.6,-.51,.51)
+  r.motion=min(1,r.motion*Math.exp(-dt*10)+hypot(da,dp)*7)
+ }
  function rock(dt,k){
-  const next=k.has('KeyT')||g.tap>0?target():null
+  if(g.rope)tether(dt)
+  const r=g.rope
+  const next=!r&&(k.has('KeyT')||g.tap>0)?target():null
   g.tap=max(0,g.tap-dt)
-  g.shaking=next?.id??null
+  g.shaking=r?.motion>.11?r.id:next?.id??null
   if(next){
    if(g.focus!==next.id){
     g.focus=next.id;g.side=g.p.z<next.z?-1:1
    }
    g.zoom=min(1,g.zoom+dt*4)
-   g.crackle-=dt
-   if(g.crackle<=0){event('arc');g.crackle=.13+.045*sin(g.t*19)}
-  }else{
-   g.crackle=0
+  }else if(g.zoom){
    g.zoom=max(0,g.zoom-dt*3)
    if(!g.zoom||g.doll||abs(g.cars[g.focus].x-g.p.x)>18)resetAction()
   }
+  if(g.shaking!==null){
+   g.crackle-=dt
+   if(g.crackle<=0){event('arc');g.crackle=.13+.045*sin(g.t*19)}
+  }else g.crackle=0
   for(const q of g.pantos){
    if(!q)continue
    const on=q.id===g.shaking
-   if(!on&&!q.power&&!q.heat&&!q.angle)continue
+   if(!on&&!q.power&&!q.heat&&!q.angle&&!q.roll)continue
    q.time+=dt
    q.power=clamp(q.power+dt*(on?4:-2.6),0,1)
    q.heat=clamp(q.heat+dt*(on?1.6:-1.3),0,1)
-   const force=on?.48*sin(13*q.time)*(.4+.6*q.power):0
+   const tension=r?.id===q.id?r.pull*(g.cars[q.id].index%2?1:-1):0
+   const force=r?-sin(g.yaw)*tension:on?.48*sin(13*q.time)*(.4+.6*q.power):0
+   q.spin+=((-cos(g.yaw)*tension-q.roll)*220-q.spin*15)*dt
+   q.roll+=q.spin*dt
    q.velocity+=((force-q.angle)*220-q.velocity*15)*dt
    q.angle+=q.velocity*dt
-   if(!on&&!q.heat&&abs(q.angle)+abs(q.velocity)<.002)q.time=q.angle=q.velocity=0
+   if(!on&&!q.heat&&abs(q.angle)+abs(q.velocity)+abs(q.roll)+abs(q.spin)<.002)q.time=q.angle=q.velocity=q.roll=q.spin=0
   }
  }
  function platform(){
@@ -111,13 +177,13 @@ export function create(data={},event=()=>{}){
   if(!Number.isFinite(stop.eta)){note('Сапсан здесь не останавливается');return}
   // Only advance transit time. Timers, physics and controls stay continuous.
   g.offset+=stop.eta+.01;g.cars=movers(g.t+g.offset)
-  resetAction()
+  resetAction();g.rope=null
   note(names[stop.i]+' · '+stop.service);event('door')
  }
  const save=()=>event('save',items)
  const note=s=>event('note',s)
  function jumpTo(i=0,checkpoint=false){
-  resetAction()
+  resetAction();g.rope=null
   const [,x,y,z,a]=checkpoint&&g.checkpoint?g.checkpoint:places[i]
   if(!checkpoint){g.spawn=i;g.checkpoint=null}
   g.p={x,y,z,a,vx:0,vy:0,vz:0,ground:true,surface:null};g.energy=100;g.yaw=a;g.pitch=checkpoint?.15:z===-10.65?-.117:i===4?-.31:i===3?-.14:.15
@@ -126,7 +192,7 @@ export function create(data={},event=()=>{}){
  jumpTo()
  function fall(vx=g.p.vx,vy=2,vz=g.p.vz){
   if(g.doll||g.inside)return
-  g.doll=rag(g.p,vx+(g.p.surface?.v||0),vy,vz);g.hold=g.hook=null;g.down=0;g.grips=0;event('thump')
+  g.rope=null;g.doll=rag(g.p,vx+(g.p.surface?.v||0),vy,vz);g.hold=g.hook=null;g.down=0;g.grips=0;event('thump')
  }
  function recover(){
   const p=g.p
@@ -157,7 +223,7 @@ export function create(data={},event=()=>{}){
    const stop=platform()
    if(stop&&!stop.here){waitForTrain(stop);return}
    const b=nearCar();if(!b){note('Подойди к транспорту на остановке');return}
-   g.inside=b;g.hold=g.hook=p.surface=null;g.grips=0;g.rideFrom=b.from
+   g.rope=null;g.inside=b;g.hold=g.hook=p.surface=null;g.grips=0;g.rideFrom=b.from
    const forward=stops[names.indexOf(b.next)]>b.x
    g.yaw=b.type==='sapsan'?(forward?2.12:-2.12):(forward?1.12:-1.12);g.pitch=.24
    p.vx=p.vy=p.vz=0
@@ -169,7 +235,8 @@ export function create(data={},event=()=>{}){
   if(code==='KeyX'){jumpTo(g.spawn,true);return}
   if(code==='KeyR'){if(g.doll)recover();else fall();return}
   if(g.doll)return
-  if(code==='KeyT'){if(target())g.tap=.32;else note('Рядом нет поезда');return}
+  if(code==='Digit1'||code==='Numpad1'){equip();return}
+  if(code==='KeyT'){g.rope=null;if(target())g.tap=.32;else note('Рядом нет поезда');return}
   if(code==='KeyF'){seat();return}
   if(g.inside)return
   if(code==='KeyG'){
@@ -178,7 +245,7 @@ export function create(data={},event=()=>{}){
    const aim={x:sin(g.yaw)*cos(g.pitch),y:-sin(g.pitch),z:-cos(g.yaw)*cos(g.pitch)}
    const h=rayBox([...solids,...g.cars],{x:p.x,y:p.y+1.53,z:p.z},aim,52)
    if(!h||h.far<2){note('Наведи прицел на стену в пределах 52 м');return}
-   items.charges--;save();g.hold=null;g.hook={...h,life:2.4};event('zip')
+   items.charges--;save();g.rope=null;g.hold=null;g.hook={...h,life:2.4};event('zip')
   }
   if(code==='Space'){
    if(g.hold){
@@ -205,7 +272,7 @@ export function create(data={},event=()=>{}){
    if(d<-.45||d>closest||nx&&(p.z<b.n-.2||p.z>b.s+.2)||nz&&(p.x<b.l-.2||p.x>b.r+.2))continue
    closest=d;g.hold={b,nx,nz}
   }
-  if(g.hold){g.hook=null;event('grip')}
+  if(g.hold){g.rope=null;g.hook=null;event('grip')}
  }
  function tick(dt,k){
   if(!g.doll&&Math.floor(g.p.y)>items.record){items.record=Math.floor(g.p.y);save()}
@@ -270,7 +337,7 @@ export function create(data={},event=()=>{}){
   }
   if(p.ground){g.energy=min(100,g.energy+dt*36);g.air=0}else g.air+=dt
   const f=sin(g.yaw),c=cos(g.yaw),ax=(u*f+v*c)*speed,az=(-u*c+v*f)*speed
-  if(u||v)p.a=atan2(ax,-az)
+  if(g.rope)p.a=g.yaw;else if(u||v)p.a=atan2(ax,-az)
   const rate=1-Math.exp(-(p.ground?16:2.9)*dt)
   p.vx=mix(p.vx,ax,rate);p.vz=mix(p.vz,az,rate)
   p.vy=max(-48,p.vy-22*dt)
@@ -316,5 +383,5 @@ export function create(data={},event=()=>{}){
    if(p.ground)g.checkpoint=[m.name,m.x,p.y,m.z,g.yaw]
   })
  }
- return Object.assign(g,{jumpTo,tick,trigger,save,nearCar,platform,target})
+ return Object.assign(g,{jumpTo,tick,trigger,save,nearCar,platform,target,eye})
 }

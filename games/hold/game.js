@@ -56,7 +56,12 @@ function toggle(key){
 for(const id of ['audio','quality'])$(id).onclick=()=>toggle(id)
 const lock=()=>{if(touch||page||document.pointerLockElement)return;try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}}
 let drag=null,pad=null,press=null
-const shake=$('shake')
+const shake=$('shake'),slot=$('slot')
+slot.addEventListener('pointerdown',e=>{
+ if(page||e.button!==0)return
+ e.preventDefault();e.stopPropagation();g.trigger('Digit1')
+})
+slot.addEventListener('click',e=>{if(!page&&e.detail===0)g.trigger('Digit1')})
 shake.addEventListener('pointerdown',e=>{
  if(page||press!==null)return
  e.preventDefault();e.stopPropagation()
@@ -135,8 +140,8 @@ function menu(name){
  }else if(name==='shop'){
   html+='<p class="gold">'+items.coins+' ₽</p>'+shop.map(([key,n,d,price],i)=>'<div class="line"><div>'+n+'<small>'+d+(i===2?items.charges:'')+'</small></div><button data-buy="'+i+'" '+(items[key]===true||price>items.coins?'disabled':'')+'>'+(items[key]===true?'Куплено':price+' ₽')+'</button></div>').join('')+'<small>Жетон на крыше +90 ₽ · проезд в салоне +25 ₽ за остановку · на крыше или сбоку +15 ₽ за 50 м.</small>'
  }else{
-  const rows=touch?[['Джойстик','Двигайся и лезь вверх'],['Проведи по экрану','Осмотр'],['Л и П','Включить или отпустить хват'],['↑','Прыгнуть или оттолкнуться'],['Крюк','Подтянуться к прицелу'],['Пантограф','Удерживай для раскачивания'],['Ждать / Войти','Пропуск ожидания и посадка'],['Упасть','Расслабиться или встать']]:[
-  ['W A S D · Shift','Идти · бежать'],['Мышь или стрелки','Осмотреться'],['ЛКМ / ПКМ или Q / E','Держаться левой / правой рукой'],['W S · A D','Лезть вверх, вниз или вбок'],['Пробел','Прыгнуть или оттолкнуться'],['T','Удерживай, чтобы раскачать пантограф'],['G · F','Крюк · дождаться поезда, войти или выйти'],['R · X','Упасть или встать · возродиться'],['C · колесо мыши','Сменить вид · приблизить камеру'],['M · B · Esc','Карта · магазин · пауза']]
+  const rows=touch?[['Джойстик','Двигайся и лезь вверх'],['Проведи по экрану','Осмотр'],['Л и П','Включить или отпустить хват'],['↑','Прыгнуть или оттолкнуться'],['Крюк','Подтянуться к прицелу'],['1 · Верёвка','Наведи на пантограф и двигай камеру'],['Пантограф','Удерживай для раскачивания'],['Ждать / Войти','Пропуск ожидания и посадка'],['Упасть','Расслабиться или встать']]:[
+  ['W A S D · Shift','Идти · бежать'],['Мышь или стрелки','Осмотреться'],['ЛКМ / ПКМ или Q / E','Держаться левой / правой рукой'],['W S · A D','Лезть вверх, вниз или вбок'],['Пробел','Прыгнуть или оттолкнуться'],['1 · Верёвка','Наведи на пантограф и двигай камеру'],['T','Удерживай, чтобы раскачать пантограф'],['G · F','Крюк · дождаться поезда, войти или выйти'],['R · X','Упасть или встать · возродиться'],['C · колесо мыши','Сменить вид · приблизить камеру'],['M · B · Esc','Карта · магазин · пауза']]
   html+=rows.map(([a,b])=>'<div class="line"><span class="gold">'+a+'</span><div>'+b+'</div></div>').join('')+'<small>Двумя руками лезть легче. Целься крюком в стену на расстоянии до 52 м. У края крыши подтягивайся вверх. Жетоны сохраняют место возрождения.</small>'
  }
  panel.innerHTML=html;panel.scrollTop=0
@@ -164,7 +169,7 @@ window.addEventListener('keydown',e=>{
  if(['KeyB','KeyM'].includes(c)&&started){menu(page?'back':c==='KeyB'?'shop':'map');return}
  if(page)return
  if(c==='Space')e.preventDefault()
- if(c==='KeyC')view.distance=view.distance?0:4.8
+ if(c==='KeyC'){view.distance=view.distance?0:4.8;g.firstPerson=view.distance===0}
  keys.add(c);g.trigger(c)
 })
 document.addEventListener('pointerlockchange',()=>{
@@ -174,10 +179,11 @@ window.addEventListener('keyup',e=>keys.delete(e.code))
 window.addEventListener('blur',()=>{clear();if(!page)menu('pause')})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!page)menu('pause')})
 document.addEventListener('contextmenu',e=>e.preventDefault())
-canvas.addEventListener('wheel',e=>{if(!page)view.distance=clamp(view.distance+Math.sign(e.deltaY)*.8,0,11)})
+canvas.addEventListener('wheel',e=>{if(!page){view.distance=clamp(view.distance+Math.sign(e.deltaY)*.8,0,11);g.firstPerson=view.distance===0}})
 canvas.addEventListener('mousedown',e=>{
  if(page||e.sourceCapabilities?.firesTouchEvents)return
- lock();if(e.button===0||e.button===2)keys.add(e.button?'Right':'Left')
+ lock();if(g.rope)return
+ if(e.button===0||e.button===2)keys.add(e.button?'Right':'Left')
 })
 document.addEventListener('mouseup',e=>keys.delete(e.button?'Right':'Left'))
 document.addEventListener('mousemove',e=>{
@@ -238,13 +244,22 @@ function update(){
   else if(near&&!(first&&t<11&&g.spawn===0))hint=names[stop.i]+' → '+near.next+' · '+f+' — в салон · '+Math.ceil(near.wait)+' с'
  }
  const ready=g.target()
- shake.hidden=!ready&&!g.zoom&&press===null
+ shake.hidden=!!g.rope||!ready&&!g.zoom&&press===null
+ slot.hidden=!!(doll||inside||hold)
+ slot.setAttribute('aria-pressed',String(!!g.rope))
+ const tied=g.rope&&g.rope.id!==null
+ $('aim').className=tied?'tied':g.rope?.aim!=null?'locking':g.rope?'seeking':''
  const active=g.shaking!==null
  shake.setAttribute('aria-pressed',String(active))
  const caption=active?'Отпусти, чтобы остановить':touch?'Зажми для раскачки':'Зажми T для раскачки'
  if(shake.querySelector('small').textContent!==caption)shake.querySelector('small').textContent=caption
  if(g.zoom>.25)hint=''
  if(g.latch>0&&hold)hint=touch?'Нажми Л и П, чтобы держаться':'Удерживай Q и E, чтобы не сорваться'
+ if(g.rope){
+  if(!tied)hint=g.rope.aim!==null?'Зацеп…':'Наведи прицел на пантограф'
+  else if(g.t-g.rope.joined>3.5)hint=''
+  else hint=touch?'Води пальцем по экрану · 1 — убрать':'Двигай камеру мышью или стрелками · 1 — убрать'
+ }
  label('guide',hint)
  if(touch){
   const action=document.querySelector('[data-key=KeyF]'),rag=document.querySelector('[data-key=KeyR]')

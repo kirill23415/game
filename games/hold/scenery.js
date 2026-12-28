@@ -35,10 +35,12 @@ function pantograph(parent,h,dir){
  rod(lower,ink,[2.15,rise,-.4],[2.15,rise,.4],.128)
  box(shoe,metal,0,0,0,.44,.12,1.37)
  bake(lower);bake(upper);bake(shoe)
- part.add(bake(frame),lower);lower.add(upper);upper.add(shoe)
- lower.position.set(-.97,h+.6,0);upper.position.set(2.15,rise,0);shoe.position.set(-1.86,1.24,0)
- parent.userData.panto={shoe,set(q){
-  const bend=.38*abs(q.angle)+.044*q.power
+ const pivot=group(part,-.97,h+.6,0)
+ part.add(bake(frame));pivot.add(lower);lower.add(upper);upper.add(shoe)
+ upper.position.set(2.15,rise,0);shoe.position.set(-1.86,1.24,0)
+ parent.userData.panto={shoe,joint:upper,set(q){
+  pivot.rotation.z=q.roll
+  const bend=.38*abs(q.angle)+.044*q.power+.11*abs(q.roll)
   lower.rotation.set(q.angle,0,-bend)
   upper.rotation.z=1.46*bend
   shoe.rotation.z=-.46*bend

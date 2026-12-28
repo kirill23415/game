@@ -126,3 +126,24 @@ kbd{font:700 11px Arial;background:#ffffff23;border-radius:4px;padding:3px 5px}
  .rail button{font-size:12px;gap:4px;padding:3px}
  .rail.fast button,.rail:last-child button{padding:8px}
 }
+#slot{transition:none;position:absolute;right:16px;bottom:22px;height:52px;gap:8px;padding:9px 13px}
+#slot svg{width:24px;stroke:#ffce3e;stroke-width:2.3;stroke-linecap:round}
+#slot b{border:1px solid #ffffff66;border-radius:5px;min-width:22px;line-height:24px}
+#slot[aria-pressed=true]{background:#ffbf29;color:#14263b;box-shadow:0 2px 0 #b87606}
+#slot[aria-pressed=true] b{border-color:#152b4488}
+#slot[aria-pressed=true] svg{stroke:currentColor}
+#aim.seeking:after,#aim.locking:after,#aim.tied:after{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid #ffdc42;box-shadow:0 0 0 1px #0e213abb,inset 0 0 0 1px #0e213abb;transition:inset .14s}
+#aim.locking:after{inset:-5px}
+#aim.tied:after{inset:-6px;border-color:#5effdf}
+.touch #slot{top:80px;bottom:auto;right:16px;height:44px;font-size:13px}
+@media(max-width:650px){
+ #slot,.touch #slot{top:65px;bottom:auto;height:38px;right:9px;padding:6px 8px;gap:5px;font-size:11px}
+ #slot svg{width:19px}
+ #slot b{line-height:19px;min-width:17px}
+}
+@media(max-height:460px){.touch #slot{top:66px;height:37px}}
+@media(min-height:520px){
+ #aim.tied~#guide{bottom:auto;top:81px}
+ #aim.tied~#toast:not(:empty)~#guide{display:none}
+}
+@media(max-width:650px) and (min-height:520px){#aim.tied~#guide{top:116px}}

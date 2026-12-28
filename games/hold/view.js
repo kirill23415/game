@@ -48,7 +48,11 @@ function person(scene){
    const walk=j*motion*sin(step),reach=j*sin(step),air=!hold&&!p.ground
    const gripping=g.latch>0||(j<0?k.has('Left')||k.has('KeyQ'):k.has('Right')||k.has('KeyE')||g.hook)
    const arm=j<0?3:5
-   if(gripping)[q[arm],q[arm+1]]=[pos(j*.49,1.6,-.22),pos(j*.38,hold?1.94+reach*.21:1.62,hold?-.44:-.73)]
+   if(g.rope&&j===1){
+    const tug=g.rope.motion
+    q[5]=pos(.497,1.19+.19*tug,-.17)
+    q[6]=pos(.68,1.43+.17*tug-.22*sin(g.pitch),-.48+.13*tug)
+   }else if(gripping)[q[arm],q[arm+1]]=[pos(j*.49,1.6,-.22),pos(j*.38,hold?1.94+reach*.21:1.62,hold?-.44:-.73)]
    else [q[arm],q[arm+1]]=[pos(j*.438,1.178,walk*.32),pos(j*.48,air?1.47:.89+abs(walk)*.32,walk*.52-.159)]
    q[j===-1?7:9]=pos(j*.184,hold?.63+reach*.19:.521+abs(walk)*.111,hold?-.27:-.1-walk*.26)
    q[j===-1?8:10]=pos(j*.187,hold?.34+reach*.245:air?.27+j*.092:.135+max(0,walk)*.18,hold?-.197:air?j*.285:-walk*.43)
@@ -65,6 +69,72 @@ function person(scene){
    gloves[i].position.copy(q[4+i*2]);gloves[i].material.color.set(g.items.glove?0x1aab91:navy)
    shoes[i].position.copy(q[8+i*2]);shoes[i].quaternion.copy(body.quaternion)
   }
+  return q[6]
+ }
+}
+// A held coil and a single batched strand. The loose arc tightens as the camera turns.
+function makeTether(scene){
+ const kit=group(scene),coil=group(),glove=group(kit)
+ const loop=new T.TorusGeometry(.184,.026,6,24)
+ for(let i=0;i<4;i++){
+  const o=mesh(coil,loop,lit(i%2?0xffb721:0xffd957),.085,-.133,(i-1.5)*.046,1,1.24,1)
+  o.rotation.z=.11*i
+ }
+ box(coil,lit(navy),.195,.043,0,.108,.087,.206).rotation.z=-.8
+ box(coil,flat(0x70e8ef),.195,.043,.106,.062,.045,.009).rotation.z=-.8
+ box(coil,lit(yellow),.23,-.36,.065,.045,.181,.045).rotation.z=-.31
+ box(coil,lit(navy),.255,-.447,.065,.055,.061,.055)
+ kit.add(bake(coil))
+ box(glove,lit(navy),0,0,0,.23,.236,.25)
+ box(glove,lit(orange),.06,-.2,.157,.236,.33,.27).rotation.x=-.65
+ const n=24,cord=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,7),flat(0xffffff),n)
+ const piece=new T.Object3D(),start=V(),end=V(),pos=V(),last=V(),vec=V()
+ for(let i=0;i<n;i++)cord.setColorAt(i,new T.Color(i%4===0?0xf48619:0xffde55))
+ cord.frustumCulled=false;cord.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(cord)
+ const tag=group(scene)
+ mesh(tag,new T.TorusGeometry(.23,.034,6,24),flat(0xfff495))
+ mesh(tag,new T.TorusGeometry(.294,.015,6,24),flat(0x183047))
+ tag.children.forEach(o=>o.castShadow=false)
+ return (g,trains,camera,hand)=>{
+  const r=g.rope
+  kit.visible=!!r;cord.visible=tag.visible=false
+  if(!r)return
+  glove.visible=!hand
+  if(hand){
+   kit.position.copy(hand);kit.scale.setScalar(1)
+   kit.rotation.set(.07*sin(g.t*4),-g.yaw-.21,.13*sin(g.t*3),'YXZ')
+  }else{
+   const s=min(1,camera.aspect)
+   kit.position.set(.195*s,-.087,-.56).applyQuaternion(camera.quaternion).add(camera.position)
+   kit.quaternion.copy(camera.quaternion);kit.scale.setScalar(.32*s)
+  }
+  const id=r.id??r.aim
+  if(id===null)return
+  trains[id].userData.panto.joint.getWorldPosition(end)
+  tag.visible=true;tag.position.copy(end);tag.quaternion.copy(camera.quaternion)
+  tag.scale.setScalar(r.id===null?1.55:.76)
+  tag.children[0].material.color.set(r.id===null?0xffdc42:0x59ffdf)
+  if(r.id===null)return
+  cord.visible=true
+  start.set(.18,.065,0);kit.localToWorld(start)
+  end.lerpVectors(start,end,1-(1-r.cast)**2)
+  const gap=start.distanceTo(end),sag=min(.93,gap*.107)*(1-.82*r.motion)
+  const width=clamp(gap*.004,.032,.066)
+  last.copy(start)
+  for(let i=0;i<n;i++){
+   const f=(i+1)/n,weight=4*f*(1-f)
+   pos.lerpVectors(start,end,f)
+   pos.y-=weight*sag
+   pos.x+=weight*.18*r.pull*cos(g.yaw)
+   pos.z+=weight*.18*r.pull*sin(g.yaw)
+   vec.subVectors(pos,last)
+   piece.position.lerpVectors(last,pos,.5)
+   const radius=hand?width:width*(.3+f*.7)
+   piece.scale.set(radius,vec.length()+radius*.44,radius)
+   piece.quaternion.setFromUnitVectors(up,vec.normalize())
+   piece.updateMatrix();cord.setMatrixAt(i,piece.matrix);last.copy(pos)
+  }
+  cord.instanceMatrix.needsUpdate=true
  }
 }
 function commuters(scene){
@@ -108,7 +178,7 @@ function discharge(scene){
    if(!q.power&&!q.heat)continue
    model.shoe.getWorldPosition(src)
    const {x,y,z}=src,t=q.time,wind=-g.cars[q.id].v*.023
-   if(q.id===g.focus){
+   if(q.id===g.focus||q.id===g.rope?.id){
     halo.visible=true;halo.position.copy(src);halo.scale.setScalar(2.1+q.heat)
     halo.material.opacity=(.44+.08*sin(t*25))*max(q.heat,q.power)
    }
@@ -175,7 +245,7 @@ export function makeView(canvas,g){
   mesh(a,new T.OctahedronGeometry(.397),lit(yellow),0,0,0,1,1.23,1)
   return a
  })
- const draw=person(scene)
+ const draw=person(scene),drawTether=makeTether(scene)
  const shade=face(scene,flat(navy,{transparent:true,opacity:.47,depthWrite:false,map:texture(64,64,(c,w,h)=>{
   let grad=c.createRadialGradient(32,32,4,32,32,32);grad.addColorStop(0,'white');grad.addColorStop(1,'#ffffff00');c.fillStyle=grad;c.fillRect(0,0,w,h)
  })}),0,0,0,1.74,1.45,0,-pi/2)
@@ -196,6 +266,7 @@ export function makeView(canvas,g){
   const list=solids.concat(cars)
   let distance=inside?13.2:doll?5:view.distance
   target.set(p.x,p.y+(inside?1.87:doll?.55:1.53)+(g.liftY||0)*(g.lift/.21)**2,p.z)
+  if(g.rope)target.copy(g.eye())
   if(title){
    target.set(17,3,0)
    camera.position.set(29.1,3.13,6.12)
@@ -221,7 +292,8 @@ export function makeView(canvas,g){
   if(fov!==camera.fov){camera.fov=fov;camera.updateProjectionMatrix()}
   sky.position.copy(camera.position)
   sun.target.position.copy(target);sun.position.copy(target).add(V(49,84,38))
-  draw(g,k,title||inside||distance<1.04||g.zoom>.55)
+  const hand=draw(g,k,title||inside||distance<1.04||g.zoom>.55)
+  drawTether(g,trains,camera,hand)
   const {high}=floorAt(list,p.x,p.y+.15,p.z)
   shade.visible=!inside&&!title&&g.zoom<.55;shade.position.set(p.x,high+(high?.055:.36),p.z)
   rope.visible=!!hook
