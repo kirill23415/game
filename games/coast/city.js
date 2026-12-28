@@ -276,7 +276,7 @@ export function city(scene){
   if(i%5===0){B(0xe3957d,438,1,z,3.2,2,3);B(0x48b4b7,438,2.2,z,3.6,.32,3.4)}
  }
  for(let i=0;i<56;i++){
-  const x=i%2?-502-rnd()*60:-500+rnd()*1040,z=i%2?-530+rnd()*1060:(i%4===0?1:-1)*(465+rnd()*60);
+  const x=i%2?-502-rnd()*60:-500+rnd()*837,z=i%2?-530+rnd()*1060:(i%4===0?1:-1)*(465+rnd()*60);
   const h=rnd()*98+12;
   tint(box(src,mats[0],x,h/2,z,29,h,28),0xb0cbd8)
  }
@@ -324,7 +324,7 @@ export function city(scene){
    const stripe=L(0xffb45f,p.x+(xdir?j:0),1.22+j*.224,p.z+(xdir?0:-j),xdir?.28:6,.04,xdir?6:.28);stripe.rotation.copy(ramp.rotation)
   }
  }
- const animate=landmarks(scene,src,B,L);
+ landmarks(scene,src,B,L);
  const lights=['SCARLET','WEST COAST','DRIVE IN','OCEAN VIEW','BRISA'];
  for(let i=0;i<lights.length;i++){
   const x=420,z=230-i*120;
@@ -354,10 +354,13 @@ export function city(scene){
     m.visible=lastArea.distanceToSquared(b.center)<([137,224,326][quality]+b.radius)**2
    }
   }
-  animate(t);twilight.value=mode*.5;
+  twilight.value=mode*.5;
   sky(cam,t,mode);
   const [haze,blue,ground,fill,key,light]=moods[mode];
-  scene.fog.color.set(haze);scene.fog.density=quality===0?.0062:mode===2?.0048:.00385;
+  scene.fog.color.set(haze);
+  const density=quality===0?.0062:mode===2?.0048:.00385;
+  const panorama=p.seat?Math.min(1,Math.max(0,(p.y-6)/32)):0;
+  scene.fog.density=density+((mode===2?.0041:.00332)-density)*panorama;
   ambient.color.set(blue);ambient.groundColor.set(ground);ambient.intensity=fill;
   sun.intensity=key;sun.color.set(light);
   if(Math.hypot(p.x-lastX,p.z-lastZ)>12){

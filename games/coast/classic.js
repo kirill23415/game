@@ -1,3 +1,4 @@
+import {rideCamera,gates,stations,track,length,offset,cabin} from './park.js';
 import {wheelPosition} from './road.js';
 import {focusPoint} from './driveby.js';
 // Software perspective renderer for older browsers without WebGL 2.
@@ -91,9 +92,10 @@ export function display(canvas,level){
  }
  function person(o,hero,cop,gang,t,raised){
   const skin='#d89869',tee=hero?(hero===2?'#13b1a7':'#ec6223'):cop?'#36537a':gang?'#ca2639':'#f1c976';
-  ctx.lineCap='round';oval(0,-.02,.43,.082,'#18203455');
+  ctx.lineCap='round';if(!o.seat)oval(0,-.02,.43,.082,'#18203455');
   const step=sin(t*10)*min(1,o.v/4)*.17;
   for(const s of [-1,1]){
+   if(o.seat){line(s*.09,-.84,s*.16,-.63,'#22243b',.17);continue}
    line(s*.085,-.85,s*(.113+step),-.094,'#22243b',.176);
    line(s*(.113+step)-.055,-.064,s*(.113+step)+.06,-.064,'#f4ece0',.097)
   }
@@ -184,6 +186,76 @@ export function display(canvas,level){
   ctx.restore();
   rim(c,indices[0],v,side);rim(c,indices[1],u,side)
  }
+ // Paint the same rides on computers without WebGL. Reuse all fixed rail endpoints.
+ const trackSegments=[];
+ const railCount=214;
+ const rails=Array.from({length:railCount},(_,i)=>{
+  const q=track(i*length/railCount);
+  return [offset(q,-.81,0),offset(q,.81,0),offset(q,0,-.54)]
+ });
+ rails.forEach(([left,right,m],i)=>{
+  const [a,b]=rails[(i+1)%railCount];
+  trackSegments.push([left,a,.25,'#f24324'],[right,b,.25,'#f24324'],[left,right,.13,'#a03827']);
+  if(i%5===0&&m.y>2)for(const s of [-1,1]){
+   const foot=offset(track(i*length/railCount),s*min(3,m.y*.16),0);
+   trackSegments.push([{...foot,y:-1},m,.52,'#137e88'],[m,s<0?left:right,.25,'#ec4628'])
+  }
+ });
+ function beam(a,b,width,color){
+  let d=depth(a.x,a.z),e=depth(b.x,b.z);
+  if(max(d,e)<.22||min(d,e)>294)return;
+  const clip=()=>{
+   const f=(.22-d)/(e-d);
+   return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f}
+  };
+  if(d<.22)a=clip();else if(e<.22)b=clip();
+  const u=project(a.x,a.y,a.z),v=project(b.x,b.y,b.z);
+  const k=clamp(width*2*fx/(u[3]+v[3]),.61,h*.24);
+  if(max(u[0],v[0])< -k||min(u[0],v[0])>w+k||max(u[1],v[1])< -k||min(u[1],v[1])>h+k)return;
+  layers.push([(u[3]+v[3])*.5,()=>line(u[0],u[1],v[0],v[1],color,k)])
+ }
+ function park(g){
+  if(cx<178||cz< -261||cz>490)return;
+  for(const [lo,hi,end] of gates){
+   ground((end+458)/2,(lo+hi)/2,end-458,hi-lo,'#d39c6a',min(1.28,cy-.14));
+   for(let z=lo;z<hi;z+=1.4)ground((end+458)/2,z,end-458,.027,'#ae754d',min(1.28,cy-.14))
+  }
+  for(const s of stations){
+   const at=i=>({x:s.x+1.89*sin(i*PI/12),z:s.z+1.89*cos(i*PI/12),y:1.34});
+   for(let i=0;i<24;i++)beam(at(i),at(i+1),.14,'#ffe071')
+  }
+  const hub={x:496,z:192,y:29.15};
+  for(const j of [-1,1])beam(hub,{x:496+13*j,z:192+5.6*j,y:1.28},1.1,'#164361');
+  const pivot=i=>offset(cabin(i,g.wheel),0,2.87);
+  for(let i=0;i<24;i++){
+   const q=cabin(i,g.wheel),bar=pivot(i),paint=['#dc3e25','#0a8b94','#ffb732'][i%3];
+   beam(bar,pivot(i+1),.47,'#fff3b7');beam(hub,bar,.14,'#fff1bd');
+   if(g.trip?.pod===i&&!g.trip.outside)continue;
+   sprite(q,()=>{
+    for(const j of [-1,1]){
+     line(1.46*j,0,j*1.46,-2.14,'#ece9cc',.099);
+     line(1.46*j,-2.14,0,-2.88,'#213957',.097);
+     rect(j*1.04-.5,-.76,1,.76,paint);rect(j*1.04-.5,-.87,1,.08,'#fff2d9')
+    }
+    rect(-1.61,-2.25,3.22,.19,paint);rect(-1.57,-2.09,3.14,.05,'#ffe697');rect(-1.55,-.09,3.1,.27,'#173d52')
+   },285,3)
+  }
+  for(const data of trackSegments)beam(...data);
+  for(let i=0;i<3;i++){
+   if(i===0&&g.trip?.id===1&&!g.trip.outside)continue;
+   const q=track(g.train-2.85*i);
+   sprite(q,()=>{
+    rect(-1,-.92,2,.77,'#ed4229');rect(-1,-1,2,.1,'#ffcf59');rect(-.63,-1.47,1.26,.55,'#19334a');
+    for(const j of [-1,1])oval(.74*j,-.12,.19,.19,'#19334a')
+   },238,2)
+  }
+  for(const o of g.visitors.concat(g.trip?.outside?[g.foot]:[])){
+   if(o.seat)sprite(o,()=>{
+    ctx.translate(0,-.06);ctx.scale(.94,.83);person(o,o===g.foot?g.hero+1:1+o.id%2,false,false,g.time,false)
+   },117,2,-.18);
+   else sprite(o,()=>person(o,o.id%3,false,false,g.time,false))
+  }
+ }
  function render(g,dt){
   const p=g.pos(),ride=g.ride,sea=boat(ride),t=g.time,dusk=g.dusk,night=dusk===2;
   camera.delay-=dt;
@@ -193,7 +265,9 @@ export function display(canvas,level){
    camera.pitch+=(.201-camera.pitch)*(1-Math.exp(-dt*4))
   }
   const first=camera.mode===2&&!focus,far=camera.mode===1;
-  const a=camera.yaw,angle=clamp(camera.pitch,-.55,.69);
+  const eye=g.trip&&rideCamera(g);
+  if(eye)camera.yaw=eye.a;
+  const a=camera.yaw,angle=eye?clamp(eye.pitch,-.97,1.02):clamp(camera.pitch,-.55,.69);
   sa=sin(a);ca=cos(a);
   let r=first?-.16:ride?(sea?13:isBike(p)?5.2:7.4)+(far?3.55:0):far?6.2:g.aim?2.31:3.99;
   const side=ride||first?0:g.aim?.46:.55;
@@ -202,6 +276,10 @@ export function display(canvas,level){
   while(!sea&&r>.64&&!sight(p,{x:p.x+q.x-r*sa+side*ca,z:p.z+q.z+r*ca+side*sa})){r-=.28;q.x*=.94;q.z*=.94}
   cx=p.x+q.x-r*sa+side*ca;cz=p.z+q.z+r*ca+side*sa;cy=max(.46,(ride&&!first?1.1+focus*(q.y-1.1):1.51)+p.y+tan(angle)*r);
   fx=h*(g.aim?1.24:.855);H=h/2-fx*tan(angle);
+  if(eye){
+   cx=eye.x;cy=eye.y;cz=eye.z;
+   fx=h/(2*tan(eye.fov*PI/360));H=h/2-fx*tan(angle)
+  }
   camera.ray={x:cx,y:cy,z:cz,dx:sa*cos(angle),dy:-sin(angle),dz:-ca*cos(angle),a,pitch:angle};
   g.lite=true;layers=[];
   const colors=[['#3785d8','#ffefd3','#409bc5'],['#70529a','#ffb768','#8a6173'],['#071027','#324560','#123456']][dusk];
@@ -233,15 +311,7 @@ export function display(canvas,level){
    line(0,0,-.35,-height,'#765345',.37);
    for(let i=-3;i<=3;i++)poly([[-.3,-height],[.7*i,-height-1+.15*i*i],[1.14*i,-height-1.53+.34*i*i],[.49*i,-height-.3+.145*i*i]],i%2?'#206744':'#478650')
   },104,4);
-  sprite({x:496,z:192},()=>{
-   for(let j of [-1,1])line(0,-30,j*12,0,'#be594c',1);
-   ctx.translate(0,-30);ctx.rotate(t*.105);ctx.strokeStyle='#e8d6b3';ctx.lineWidth=.88;
-   ctx.beginPath();ctx.arc(0,0,24,0,tau);ctx.stroke();
-   for(let i=0;i<24;i++){
-    ctx.rotate(tau/24);line(0,0,0,24,'#eee2ca',.23);
-    rect(-1.5,22,3,2.2,i%2?'#d85834':'#239391')
-   }
-  },245,28);
+  park(g);
   for(const r of ramps)sprite(r,()=>{poly([[-3,0],[3,0],[3,-1.45],[-3,-1.45]],'#323744');rect(-3,-1.46,6,.17,'#f7aa39')});
   g.visiblePeople=new Set();
   for(const v of g.peds)if(!v.out&&dist(p,v)<38){
@@ -268,7 +338,19 @@ export function display(canvas,level){
   });
   layers.sort((a,b)=>b[0]-a[0]);for(let [,draw] of layers)draw();
   if(dusk)rect(0,0,w,h,night?'#030d375e':'#ec653624');
-  if(!first&&!g.dead){
+  if(g.trip){
+   if(!g.trip.outside){
+    const train=g.trip.id===1,y=h*(train?.82:.926)+g.trip.tilt*h*.33;
+    if(train&&cos(g.trip.look)>.48){
+     poly([[w*.21,h],[w*.24,y],[w*.76,y],[w*.79,h]],'#d6412a');rect(w*.24,y,w*.52,h*.028,'#ffcb4b')
+    }else if(!train){
+     for(const s of [-1,1]){
+      const x=s<0?0:w*.63;
+      rect(x,y,w*.37,h*.26,'#187682');rect(x,y,w*.37,.015*h,'#ebdfb8')
+     }
+    }
+   }
+  }else if(!first&&!g.dead){
    const [x,y,k]=project(p.x,p.y,p.z);ctx.save();ctx.translate(x,y);ctx.scale(k,k);
    if(ride)auto(p,true,t);else person(p,g.hero+1,false,false,t,p.raised);
    ctx.restore()

@@ -1,3 +1,4 @@
+import {stations,onPier} from './park.js';
 import {point,dist,tapes} from '../south/world.js';
 export const places=[
  ['Бульвар Солнца',426.5,294,0,'home'],
@@ -11,7 +12,8 @@ export const places=[
  ['Банда в сквере',207,-181,Math.PI/2,'gang'],
  ['Площадь отелей',300,2,Math.PI,'shop'],
  ['Небоскрёбы',-60,10,0,'shop'],
- ['Западный гараж',-420,-27,0,'shop']
+ ['Западный гараж',-420,-27,0,'shop'],
+ ...stations.map((o,i)=>[o.name,o.x,o.z,o.a,i?'coaster':'wheel'])
 ].map(([name,x,z,a,kind],id)=>({name,x,z,a,kind,id}));
 export const stores=places.filter(o=>o.kind==='shop');
 export const bags=tapes.map((o,i)=>({...o,gun:[2,1,3,-1,2,1,3,-1,3,2][i]}));
@@ -27,7 +29,7 @@ export const guns=[
  {name:'ПП «Искра»',mag:32,rate:.079,damage:23,price:1150,load:1.58,ammo:160},
  {name:'Карабин «Шторм»',mag:24,rate:.126,damage:46,price:1950,load:1.95,ammo:120}
 ];
-export const district=p=>p.x>468?'Открытое море':p.x>312?'Бульвар Солнца':p.x< -240&&p.z< -70?'Грузовой порт':p.z>215?'Пальмовая долина':p.x< -210?'Западный берег':p.z< -200?'Северные холмы':'Деловой центр';
+export const district=p=>onPier(p)?'Парк на пирсе':p.x>468?'Открытое море':p.x>312?'Бульвар Солнца':p.x< -240&&p.z< -70?'Грузовой порт':p.z>215?'Пальмовая долина':p.x< -210?'Западный берег':p.z< -200?'Северные холмы':'Деловой центр';
 export const inRange=p=>dist(p,places[1])<24;
 export const timer=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0')+'.'+Math.floor(v*10)%10;
 export const boat=c=>c?.type==='boat';

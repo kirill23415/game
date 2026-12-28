@@ -1,3 +1,4 @@
+import {nearby,stations as docks} from './park.js';
 import {create} from './sim.js';
 import {createSound} from './audio.js';
 import {dist,clamp} from '../south/world.js';
@@ -18,7 +19,7 @@ let toastEnd,frameCount=0,fpsTime=0,mapAt=0,fireOnce=false;
 let lockAt=0,lookId=null,padId=null,lastTouch,drag;
 const activeTouches=new Map();
 const qualityNames=['Лёгкая','Средняя','Высокая'],times=['День','Закат','Ночь'],stations=['Берег','Вечер','Выкл.'];
-const intro=['Купе и мотоцикл у пляжа','Пять мишеней и приз за серию','Спринт вдоль побережья','Заезд между небоскрёбами','Трамплин и турбо на старте','Контейнеры и тайник','Катер и слалом на воде','Перестрелка на складах','Перестрелка в парке','Магазин у океана','Магазин в центре','Магазин на окраине'];
+const intro=['Купе и мотоцикл у пляжа','Пять мишеней и приз за серию','Спринт вдоль побережья','Заезд между небоскрёбами','Трамплин и турбо на старте','Контейнеры и тайник','Катер и слалом на воде','Перестрелка на складах','Перестрелка в парке','Магазин у океана','Магазин в центре','Магазин на окраине','Открытые кабинки и вид на город','Спуск с высоты 40 метров'];
 const vehicle=c=>boat(c)?'Катер':isBike(c)?'Мотоцикл':c?.type==='suv'?'Внедорожник':'Купе';
 const homesound=()=>document.querySelector('header [data-action="sound"]').innerHTML=icon(prefs.muted?'mute':'sound');
 if(prefs.muted)audio.toggle();homesound();
@@ -31,16 +32,21 @@ function toast(s){
 function on(e,v){
  if(e==='note'){toast(v);return}
  if(e==='save'){store('player',v);return}
+ if(e==='boarding'){resetInput();return}
  if(e==='camera'){
-  Object.assign(view.camera,{yaw:v,pitch:g.ride?.217:.013,delay:0});return
+  if(nearby(g)>=0)$('toast').hidden=true;
+  Object.assign(view.camera,{yaw:v,pitch:g.ride?.217:g.foot.x>458?.095:.013,delay:0});return
  }
  if(e==='shop'){show('shop');return}
  if(e==='down'){$('down').hidden=false;$('down').textContent=v;resetInput()}
  if(e==='back')$('down').hidden=true;
  audio.effect(e,v)
 }
-function lock(){
- if(!touch&&!document.pointerLockElement&&game.requestPointerLock)try{game.requestPointerLock()?.catch(()=>{})}catch{}
+let requestingLock=false;
+async function lock(){
+ if(touch||requestingLock||document.pointerLockElement||!game.requestPointerLock)return;
+ requestingLock=true;
+ try{await game.requestPointerLock()}catch{}finally{requestingLock=false}
 }
 function resetInput(){
  keys.clear();fireOnce=false;drag=null;lookId=padId=null;activeTouches.clear();
@@ -102,7 +108,7 @@ function show(name,from=menu){
   btn('heat','Начать погоню'+small('При четырёх звёздах появится вертолёт'),'+1 ★','star')+
   btn('hero','Сменить героя',g.hero?'Мира':'Лео')+btn('time','Время суток',times[g.dusk])+btn('radio','Радио в транспорте',stations[g.station]);break;
  case 'travel':
-  html='<p>Выбирай любое место. Оттуда можно сразу отправиться куда угодно.</p>'+grid(places.map((o,i)=>btn('go:'+i,o.name+small(intro[i]),'',i===1||i===7||i===8?'aim':i>=9?'plus':i===2||i===3?'trophy':'pin')));break;
+  html='<p>Выбирай любое место. Оттуда можно сразу отправиться куда угодно.</p>'+grid([...places.slice(12),...places.slice(0,12)].map(o=>{const i=o.id;return btn('go:'+i,o.name+small(intro[i]),'',i===1||i===7||i===8?'aim':i>=12?'pin':i>=9?'plus':i===2||i===3?'trophy':'pin')}));break;
  case 'stats':
   html='<div class="sub">Лучшее время</div>'+records.map((v,i)=>item(g.best[i]?timer(g.best[i]):'—',v)).join('')+item((g.best.jump||0)+' м','Прыжок с трамплина')+item(g.got.length+' из '+bags.length,'Найдено тайников')+btn('travel','К местам на карте','','pin');break;
  case 'garage':
@@ -117,7 +123,7 @@ function show(name,from=menu){
   btn('ammo','Патроны для выбранного оружия',g.gun?'90 $':'Бесплатно')+
   btn('armor','Бронежилет  ·  '+Math.ceil(g.armor)+' / 100','350 $','plus')+'<p>Оружие также можно найти в зелёных тайниках со знаком $.</p>';break;
  case 'map':
-  html='<canvas id="big" width="1640" height="1290"></canvas><p>Нажми на карту, чтобы проложить путь. $ — тайники, ◎ — тир, ! — банды, + — оружие, » — трамплин, 1 и 2 — гонки, ≈ — причал.</p>'+grid([btn('travel','Быстрый переезд','','pin'),btn('clear',g.race?'Отменить заезд':g.goal?'Убрать метку':'Продолжить')]);break;
+  html='<canvas id="big" width="1640" height="1290"></canvas><p>Нажми на карту, чтобы проложить путь. $ — тайники, ◎ — тир, ! — банды, + — оружие, » — трамплин, 1 и 2 — гонки, ≈ — причал, К — колесо, Г — горки.</p>'+grid([btn('travel','Быстрый переезд','','pin'),btn('clear',g.race?'Отменить заезд':g.goal?'Убрать метку':'Продолжить')]);break;
  case 'settings':
   html=(!g?btn('compat','Совместимость'+small('Упрощённая графика без WebGL 2'),prefs.compat?'Вкл.':'Авто'):'')+'<div class="sub">Графика</div>'+qualityNames.map((s,i)=>btn('quality:'+i,s+small(((classic||prefs.compat)?['Простая геометрия и низкое разрешение','Простая геометрия и среднее разрешение','Простая геометрия и высокое разрешение']:['Для слабых компьютеров. Автомасштаб.','Выше чёткость и дальность обзора','Динамические тени, до Full HD'])[i]),prefs.quality===i?'Выбрано':'','',prefs.quality===i?'chosen':'')).join('')+
   btn('sound','Звук',prefs.muted?'Выкл.':'Вкл.',prefs.muted?'mute':'sound')+
@@ -126,7 +132,7 @@ function show(name,from=menu){
  case 'help':
   html=(touch?'<p>Двигайся стиком слева. Веди пальцем по экрану для обзора. Нажми на радар, чтобы открыть карту. Транспорт и оружие есть в телефоне.</p>':'')+
   grid([['W A S D','Движение, газ и тормоз'],['Мышь / ← ↑ ↓ →','Обзор. Клик внутри игры захватывает мышь'],['ЛКМ / ПКМ','Огонь / прицел, в том числе с мотоцикла и из окна машины'],['F','Сесть в транспорт или выйти'],['1–4 / Q / 0','Оружие / следующее / убрать'],['R','Перезарядить при стрельбе. Вне боя остановить транспорт'],['Пробел','Прыжок, ручник и дрифт'],['Shift','Бег, заднее колесо или ускорение катера'],['Е','Действие, старт или отмена заезда'],['C / V / N','Камера / радио / время суток'],['H / M','Телефон / карта с навигацией'],['G / B','Гараж / оружейная'],['T','Добавить звезду розыска'],['Esc / P','Пауза']].map(x=>item(...x)))+
-  '<p>Зажми прицел в машине, чтобы открыть окно и высунуться. Стреляй в колёса машин и мотоциклов. Починить шины можно в гараже.</p><p>Зарабатывай на трюках, стрельбе в тире и гонках. Чтобы сбросить розыск, сверни во двор или переулок и оставайся вне поля зрения полиции пять секунд. На открытой дороге погоня продолжится.</p>';break
+  '<p>В «Местах» выбери колесо или горки. В светящемся круге нажми F, чтобы сесть. Осматривайся мышью или стрелками. C меняет вид, F вернёт на пирс.</p><p>Зажми прицел в машине, чтобы открыть окно и высунуться. Стреляй в колёса машин и мотоциклов. Починить шины можно в гараже.</p><p>Зарабатывай на трюках, стрельбе в тире и гонках. Чтобы сбросить розыск, сверни во двор или переулок и оставайся вне поля зрения полиции пять секунд. На открытой дороге погоня продолжится.</p>';break
  }
  $('body').innerHTML=html;
  if(name!==from)$('panel').scrollTop=0;
@@ -188,6 +194,7 @@ document.addEventListener('click',e=>{
 function look(x,y){
  if(!playing||(!x&&!y))return;
  const c=view.camera,k=(g.aim?.00184:.00345)*prefs.sensitivity;
+ if(g.trip){g.trip.look+=x*k;g.trip.tilt=clamp(g.trip.tilt+y*k,-.98,1.1);return}
  c.yaw+=x*k;c.pitch=clamp(c.pitch+y*k,-.76,.98);c.delay=1.95
 }
 const shortcuts={KeyH:'phone',Tab:'phone',KeyM:'map',KeyB:'shop',KeyG:'garage',KeyP:'pause',Escape:'pause'};
@@ -195,9 +202,11 @@ function press(code){
  if(!playing||g.dead)return;
  if(shortcuts[code]){show(shortcuts[code]);return}
  if(code==='KeyC'){
+  if(g.trip){const r=g.trip;r.outside=!r.outside;r.look=r.tilt=0;return}
   const c=view.camera;c.mode=(c.mode+1)%3;
   toast(['Обычная камера','Дальняя камера',g.ride?'На капоте':'От первого лица'][c.mode]);return
  }
+ if(g.trip&&(code==='Fire'||code==='Aim'))return;
  if(code==='Fire')fireOnce=true;
  keys.add(code);g.act(code)
 }
@@ -283,6 +292,8 @@ window.addEventListener('pointerup',release);window.addEventListener('pointercan
 function touchKeys(c){
  let opts=c?[['KeyF','Выйти'],['KeyC','Вид'],['KeyE',g.race?'Отмена':'Действ.'],['KeyS','Назад'],boat(c)?['ShiftLeft','Турбо']:isBike(c)?['ShiftLeft','Дыбы']:['Space','Дрифт'],['KeyW','Газ']]:
  [['KeyF','Сесть'],['KeyQ','Смена'],['Space','Прыжок'],['ShiftLeft','Бег'],['Aim','Прицел'],['Fire','Огонь']];
+ if(g.trip)opts=[['KeyF','Выйти'],['KeyC','Вид']];
+ else if(nearby(g)>=0)opts=[['KeyF','Сесть'],['KeyC','Вид'],['ShiftLeft','Бег']];
  if(isBike(c))opts[3]=['Space','Дрифт'];
  if(c&&!boat(c))opts.splice(3,0,['KeyQ','Смена'],['Aim','Прицел'],['Fire','Огонь']);
  write('touchkeys',opts.map(([k,v],i)=>'<button data-key="'+k+'" class="'+(k==='Fire'||k==='KeyW'?'fire':'')+'">'+v+'</button>').join(''))
@@ -292,16 +303,20 @@ function hud(now){
  const p=g.pos(),c=g.ride,water=boat(c),r=g.race,a=g.pack[g.gun],at=locate(p,10);
  if(g.dead)return;
  if(g.time>=mapAt){chart($('mini'),g,false,view.camera.yaw);mapAt=g.time+.072}
- write('cash',money(g.money));write('area',district(p));
+ const ride=g.trip,station=nearby(g);
+ $('hud').classList.toggle('riding',!!ride);
+ write('cash',money(g.money));write('area',ride?'Парк на пирсе':district(p));
  write('stars',Array.from({length:5},(_,i)=>icon('star',i<g.heat?'on':'')).join(''));
  write('police',g.caught?'Задержание через '+Math.ceil(4.75-g.caught)+' с':g.out?'Скрывайся ещё '+Math.max(1,Math.ceil(5-g.out))+' с':g.heat?(g.cover?'Патруль рядом':'Спрячься в переулке'):'');
- write('ammo',(!c||g.focus)&&g.armed?'<span>'+guns[g.gun].name+'<br>'+(g.reloading?'Перезарядка':c&&!isBike(c)&&c.opening<1.11?(c.glass<1?'Окно '+Math.round(c.glass*100)+' %':'Высовываюсь'):a.in+' / '+a.left)+'</span>'+icon('gun'):'');
+ write('ammo',!ride&&(!c||g.focus)&&g.armed?'<span>'+guns[g.gun].name+'<br>'+(g.reloading?'Перезарядка':c&&!isBike(c)&&c.opening<1.11?(c.glass<1?'Окно '+Math.round(c.glass*100)+' %':'Высовываюсь'):a.in+' / '+a.left)+'</span>'+icon('gun'):'');
  $('hp').style.width=g.hp+'%';$('shield').style.width=g.armor+'%';
  $('ouch').style.opacity=Math.min(1,g.hit*4.5);
- $('reticle').hidden=!!c&&!g.focus||!g.armed;$('reticle').classList.toggle('pending',!!c&&c.lean<.99);$('reticle').classList.toggle('hit',g.confirm>0);
+ $('reticle').hidden=!!ride||!!c&&!g.focus||!g.armed;$('reticle').classList.toggle('pending',!!c&&c.lean<.99);$('reticle').classList.toggle('hit',g.confirm>0);
  const waypoint=g.goal?'  ·  '+Math.round(dist(p,g.goal))+' м':'';
  const distText=r?timer(r.t)+'   ·   '+(r.n+1)+' / '+races[r.id].length+waypoint:g.goal?'Метка'+waypoint:'';
- write('race',g.combo?g.combo+(g.time-g.reward<1?'  +45 $':''):distText);
+ const info=ride?((ride.id?'Вираж · '+Math.round(ride.speed*3.6)+' км/ч':'Высота · '+Math.round(ride.pose.y)+' м')+' · '+Math.floor(ride.progress*100)+'%'):
+  station>=0?docks[station].name+(touch?'':' · F — сесть'):'';
+ write('race',info||(g.combo?g.combo+(g.time-g.reward<1?'  +45 $':''):distText));
  write('tacho',c?'<strong>'+Math.round(Math.abs(c.v)*3.6)+'</strong> км/ч<meter min="0" max="100" value="'+Math.round(c.life)+'"></meter>'+vehicle(c)+(c.broken?'<div class="tyres">Прокол · '+c.broken+' / '+c.flat.length+'</div>':'')+(c.boost>0?' · Турбо '+Math.ceil(c.boost)+' с':''):'');
  if(touch)touchKeys(c);
  else{
@@ -321,6 +336,8 @@ function hud(now){
    else if(g.time<20&&!g.heat)s+=water?hint('Shift','Ускорение'):(isBike(c)?hint('Shift','На дыбы'):'')+hint('Пробел','Дрифт')
    if(!water&&!g.focus&&!r&&!g.heat&&g.time<32)s+=hint('ПКМ',isBike(c)?'Прицел':'Открыть окно');
   }
+  if(ride)s=hint('Мышь','Обзор')+hint('C','Сменить вид')+hint('F','Выйти');
+  else if(station>=0)s=hint('H','Места')+hint('N','Время суток');
   write('guide',s)
  }
  if(!prefs.fps)write('fps','');
@@ -331,7 +348,7 @@ function loop(now){
  if(!playing)return;
  const dt=clamp((now-last)/1000,.0001,.12),n=Math.ceil(dt*60);last=now;frameCount++;
  const dx=+keys.has('ArrowRight')-keys.has('ArrowLeft'),dy=+keys.has('ArrowDown')-keys.has('ArrowUp');
- g.aim=!boat(g.ride)&&keys.has('Aim');
+ g.aim=!g.trip&&!boat(g.ride)&&keys.has('Aim');
  if(dx||dy)look(dx*dt*460,dy*dt*260);
  const single=fireOnce&&!keys.has('Fire');
  if(fireOnce)keys.add('Fire');fireOnce=false;

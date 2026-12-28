@@ -237,6 +237,21 @@ export function actor(parent,id){
   shadow.visible=!mount;head.rotation.set(0,0,0);
   const armament=p.armed||0,aimed=p.raised||gang||cop;
   armory.forEach((o,i)=>o.visible=i===armament-1);
+  if(p.seat){
+   shadow.visible=false;
+   root.position.set(p.x,p.y,p.z);root.rotation.set(-p.pitch,-p.a,-p.bank,'YXZ');root.scale.setScalar(1);
+   if(p.seat==='wheel'){
+    root.position.x+=.97*Math.cos(p.a);root.position.z+=.97*Math.sin(p.a);
+    root.rotation.y=Math.PI/2-p.a
+   }
+   hips.position.set(0,.53,0);hips.rotation.set(0,0,0);torso.rotation.set(-.08,0,0);
+   for(const {leg,shin,arm,hand,j} of limbs){
+    leg.visible=true;leg.position.set(j*.105,-.036,0);
+    leg.rotation.set(1.49,0,0);shin.rotation.set(-1.5,0,0);
+    arm.position.set(.22*j,.462,0);arm.rotation.set(.7,0,.1*j);hand.rotation.set(.97,0,0)
+   }
+   return
+  }
   if(mount){
    if(mount.body)driverPose(root,hips,torso,limbs,p,mount);
    else seated(root,hips,torso,limbs,p,mount);
@@ -262,7 +277,7 @@ export function actor(parent,id){
    const a=j*Math.sin(phase)*run;
    leg.rotation.x=a*(.46+.45*w)+.07;shin.rotation.x=-.085-Math.max(0,-j*Math.cos(phase))*run*(.56+.7*w);
    arm.rotation.x=-a*.74-w*.36;hand.rotation.x=.22+w;
-   if(p.y>.1){leg.rotation.x=j*.53;shin.rotation.x=-.68;arm.rotation.z=j*.82}else arm.rotation.z=j*.13
+   if(p.y>(p.floor||0)+.1){leg.rotation.x=j*.53;shin.rotation.x=-.68;arm.rotation.z=j*.82}else arm.rotation.z=j*.13
   }
   if(p.hp<=0){
    let f=clamp((t-p.fall)*4,0,1);hips.rotation.z=f*1.52;hips.position.y=.92-.72*f

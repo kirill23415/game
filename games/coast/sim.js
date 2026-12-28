@@ -1,3 +1,4 @@
+import {initPark,nearby,beginRide,leaveRide,tickPark,pierFloor,walkPier,buoyBarrier} from './park.js';
 import {newTyres,land,slip,sheltered,updateSparks} from './road.js';
 import {driveBy,stopFiring} from './driveby.js';
 import {isBike,populate,settle,ridePlayer,rideTraffic,takeBike,ownerStep} from '../south/bikes.js';
@@ -19,7 +20,7 @@ export function create(on,data={}){
  const rand=rng(918),pick=a=>a[Math.floor(rand()*a.length)];
  const load=i=>({in:guns[i].mag,left:guns[i].ammo});
  let g={dusk:data.dusk||0,on,hero:data.hero||0,time:0,money:data.money??1250,foot:person(426.5,294),ride:null,cars:[],peds:[],cops:[],heat:0,out:0,caught:0,goal:null,got:data.got||[],cool:0,hit:0,station:data.station??0,gun:data.gun||0,armed:true,hp:100,armor:data.armor||0,pack:data.pack||[load(0)],best:data.best||{},race:null,dead:0,assist:false,street:0};
- g.sparks=[];stopFiring(g);
+ initPark(g);g.sparks=[];stopFiring(g);
  const pos=()=>g.ride||g.foot,note=s=>on('note',s);
  const save=()=>on('save',{money:g.money,hero:g.hero,pack:g.pack,gun:g.gun,got:g.got,armor:g.armor,best:g.best,dusk:g.dusk,station:g.station});
  function award(n){g.money+=n;save()}
@@ -145,6 +146,7 @@ export function create(on,data={}){
  }
  function call(i,at){
   if(!available())return false;
+  leaveRide(g,true);
   const c=i===3?g.boat:fleet[i],p=pos();
   let {x,z,a}=at||p;
   if(!at){
@@ -161,10 +163,11 @@ export function create(on,data={}){
  }
  function travel(id){
   if(!available())return false;
+  leaveRide(g,true);
   const a=places[id];cancel();leave();g.goal=null;
   if([2,3,4].includes(id))call(0,a);
   else if(id===6)call(3);
-  else{g.foot=person(a.x,a.z,a.a);on('camera',a.a)}
+  else{g.foot=person(a.x,a.z,a.a);g.foot.y=g.foot.floor=pierFloor(g.foot);on('camera',a.a)}
   if(id===1){g.armed=true;note('Сбей пять мишеней. Тут можно стрелять.')}
   if(id===2||id===3)race(id-2);
   if(id===4){g.ride.boost=30;note('Газ прямо на трамплин!')}
@@ -187,6 +190,11 @@ export function create(on,data={}){
  }
  function act(k){
   if(g.dead)return;
+  if(k==='KeyF'||k==='KeyE'){
+   if(g.trip){leaveRide(g);return}
+   const id=nearby(g);if(id>=0){beginRide(g,id);return}
+  }
+  if(g.trip&&k!=='KeyN'&&k!=='KeyV')return;
   if(k==='KeyF')transfer();
   if(k==='KeyE')service();
   if(k==='KeyR'){
@@ -198,7 +206,7 @@ export function create(on,data={}){
   if(k==='KeyV'){g.station=(g.station+1)%3;save();note(['Радио · Берег','Радио · Вечер','Радио выключено'][g.station])}
   if(k==='KeyQ')g.battle.select();
   if(/^Digit[0-4]$/.test(k))g.battle.equip(+k[5]-1);
-  if(k==='Space'&&!g.ride&&g.foot.y<=0){g.foot.vy=5.45;on('jump')}
+  if(k==='Space'&&!g.ride&&g.foot.y<=pierFloor(g.foot)+.001){g.foot.vy=5.45;on('jump')}
  }
  function repair(){if(!g.ride)return false;return buy(180,()=>{g.ride.life=100;g.ride.boost=60;newTyres(g.ride);g.ride.slide=0})}
  function medic(){return buy(100,()=>g.hp=100)}
@@ -207,11 +215,7 @@ export function create(on,data={}){
   c.steer=smooth(c.steer,dir,7,dt);c.v=smooth(c.v,brake?-10:gas?(turbo?51:31):0,brake?2:.85,dt);
   c.a+=dt*c.steer*(1.9-abs(c.v)*.021);c.bank=c.steer*c.v*.006;
   c.x+=dt*sin(c.a)*c.v;c.z-=dt*cos(c.a)*c.v;
-  if(c.x<511&&c.z>165&&c.z<219){
-   if(511-c.x<Math.min(c.z-165,219-c.z))c.x=511;
-   else c.z=c.z<192?165:219;
-   c.v*=-.37
-  }
+  buoyBarrier(c);
   if(c.x<477||c.x>890||abs(c.z)>617){c.x=clamp(c.x,477,890);c.z=clamp(c.z,-617,617);c.v*=-.43;if(!g.cool){note('Развернись  ·  F вернёт на причал');g.cool=2}}
   
  }
@@ -257,15 +261,18 @@ export function create(on,data={}){
   if(!c.life)fail(isBike(c)?'Мотоцикл разбит':'Машина разбита')
  }
  function walk(p,keys,dt,yaw){
+  const last={x:p.x,z:p.z};
   const f=+keys.has('KeyW')-keys.has('KeyS'),s=+keys.has('KeyD')-keys.has('KeyA');
   if(f||s){
    const a=yaw+Math.atan2(s,f);
    p.a+=turn(p.a,a)*(1-Math.exp(-dt*18));p.v=keys.has('ShiftLeft')||keys.has('ShiftRight')?8.6:5.2;
    p.x+=sin(a)*p.v*dt;p.z-=cos(a)*p.v*dt
   }else p.v=0;
-  p.vy-=14*dt;p.y=Math.max(0,p.y+p.vy*dt);if(p.y===0)p.vy=0;
-  resolve(p,.39);
-  if(p.v&&g.time>(g.step||0)&&!p.y){on('step');g.step=g.time+(p.v>6?.26:.34)}
+  walkPier(p,last);
+  const floor=pierFloor(p);
+  if(!p.vy&&p.y<=pierFloor(last)+.001)p.y=floor;
+  p.floor=floor;p.vy-=14*dt;p.y=Math.max(floor,p.y+p.vy*dt);if(p.y===floor)p.vy=0;
+  if(p.v&&g.time>(g.step||0)&&p.y===floor){on('step');g.step=g.time+(p.v>6?.26:.34)}
  }
 
  function traffic(dt,p){
@@ -368,6 +375,9 @@ export function create(on,data={}){
    g.dead=Math.max(0,g.dead-dt);if(!g.dead){g.hp=100;travel(0);g.pack[0]=load(0);g.battle.equip(0);on('back')}
    return
   }
+  const riding=!!g.trip;
+  tickPark(g,dt);
+  if(riding){traffic(dt,pos());g.battle.tick(dt);return}
   const p=pos();
   if(g.ride)drive(p,keys,dt);else{
    walk(p,keys,dt,camera.yaw);

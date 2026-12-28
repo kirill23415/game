@@ -1,5 +1,5 @@
 export function createSound(){
- let ctx,master,engine,motor,alarm,pol,noise,enabled=true,beat=0,count=0,skidAt=0;
+ let ctx,master,engine,motor,alarm,pol,noise,enabled=true,beat=0,count=0,skidAt=0,clackAt=0;
  function init(){
   if(!ctx){
    ctx=new AudioContext();master=ctx.createGain();master.gain.value=enabled?.48:0;master.connect(ctx.destination);
@@ -50,6 +50,16 @@ export function createSound(){
   if(!ctx)return;
   let c=g?.ride,t=ctx.currentTime,v=Math.abs(c?.v||0);
   const bike=c?.type==='bike';
+  if(g?.trip&&enabled&&t>=clackAt){
+   const r=g.trip;
+   if(r.id){
+    clackAt=t+2.8/Math.max(6,r.speed);
+    note(194,52,.12,.14);note(1300,0,.091,.18,'noise');
+    note(290+r.speed*21,0,.52,r.speed*.0045,'noise')
+   }else if(!r.paused||r.elapsed>25){
+    clackAt=t+1.93;note(128,65,.39,.075);note(640,0,.57,.082,'noise')
+   }
+  }
   if(c?.sparking&&t>=skidAt){
    skidAt=t+.094;note(4700,0,.135,.22,'noise');note(1110+Math.random()*230,830,.092,.024,'triangle')
   }else if((bike&&c.drifting||!bike&&c?.brake&&v>9)&&t>=skidAt){

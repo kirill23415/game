@@ -1,3 +1,5 @@
+import {boardwalk} from './boardwalk.js';
+import {rideCamera,pierFloor} from './park.js';
 import {focusPoint} from './driveby.js';
 import {T,group,lit,flat,V,mesh,rod,box,face,pi,batch,texture} from '../south/shape.js';
 import {dist,clamp,sight} from '../south/world.js';
@@ -27,7 +29,7 @@ export function display(canvas,level){
  }
  quality(level);window.addEventListener('resize',resize);
  scene.add(cam);const hands=handView(cam);
- const update=city(scene),updateEffects=effects(scene);
+ const update=city(scene),updateEffects=effects(scene),drawPark=boardwalk(scene);
  const people=[actor(scene,0),actor(scene,1)],peds=Array.from({length:12},(_,i)=>actor(scene,i+2));
  const markers=group(scene),yellow=flat(0xffdd52,{side:T.DoubleSide});
  const ring=mesh(markers,new T.RingGeometry(.94,1,56),yellow);ring.rotation.x=-pi/2;
@@ -75,7 +77,7 @@ export function display(canvas,level){
    }
    if(v!==ride&&v.owner)visible.push({person:v.ai?v:v.owner,key:v.owner,range:v.ai?d*.015:d*.64,mount:v.ai?cars[i].mount:null})
   });
-  people.forEach((a,i)=>a(ride?p:g.foot,t,dt,!water&&i===g.hero&&!g.dead&&!(camera.mode===2&&!ride),playerMount));
+  people.forEach((a,i)=>a(ride?p:g.foot,t,dt,!water&&i===g.hero&&!g.dead&&(g.trip?g.trip.outside:!(camera.mode===2&&!ride)),playerMount));
   visible.sort((a,b)=>a.range-b.range);
   // Keep a rider's outfit when they dismount or another pedestrian walks past.
   const shown=visible.slice(0,!lite?peds.length:Math.max(5,visible.filter(m=>m.mount).length));
@@ -92,7 +94,7 @@ export function display(canvas,level){
   markers.visible=!!g.goal;
   if(g.goal){
    const target=g.goal,r=g.race?(water?26:15):4.8;
-   markers.position.set(target.x,.093,target.z);
+   markers.position.set(target.x,pierFloor(target)+.093,target.z);
    ring.scale.setScalar(r);beacon.scale.set(r,r<3?.5:1,r);beacon.position.y=r<3?.87:1.75;
    pointer.position.y=(target.type?2.42:3.15)+dist(target,p)*.034+.15*Math.cos(t*3);pointer.scale.setScalar(.38+dist(target,p)*.035);beacon.visible=!target.type
   }
@@ -130,7 +132,12 @@ export function display(canvas,level){
   cam.position.set(p.x+ox-r*si+side*co+j*Math.sin(t*127),height,p.z+oz+r*co+side*si);
   cam.rotation.set(-angle+g.flash*.16,-a-arc,water?-p.bank*.08:0,'YXZ');
   cam.fov=(ride?62:g.aim?43:61)+(ride?Math.abs(ride.v)*.22:0);if(focus)cam.fov+=( (g.aim?48:56)-cam.fov)*focus;cam.updateProjectionMatrix();
-  hands(g,viewFirst);
+  if(g.trip){
+   const eye=rideCamera(g);camera.yaw=eye.a;
+   cam.position.set(eye.x,eye.y,eye.z);cam.rotation.set(-eye.pitch,-eye.a,eye.roll,'YXZ');
+   cam.fov=eye.fov;cam.updateProjectionMatrix()
+  }
+  hands(g,viewFirst&&!g.trip);drawPark(g,p,dt);
   const direction=cam.getWorldDirection(V());
   camera.ray={...cam.position,dx:direction.x,dy:direction.y,dz:direction.z,a,pitch:angle};
   updateEffects(g,p,t);
